@@ -159,6 +159,11 @@
 
     <style>
         :root { --primary: #0078DC; }
+        /* Kiosk mit Touch: keine Bildlaufleiste am rechten Rand. Gescrollt
+           wird mit dem Finger, auf der Startseite gibt es die Pfeile unten. */
+        html { scrollbar-width: none; }
+        html::-webkit-scrollbar { display: none; }
+
         body {
             background-color: var(--bs-body-bg, #f8f9fa);
             color: var(--bs-body-color, #212529);
