@@ -355,6 +355,87 @@
             font-size: 3em;
             font-weight: bold;
         }
+
+        /* === Dialogfenster ===
+           Runde Karte mit Symbol oben links, grosse Knoepfe in voller Breite
+           (Touch). Gilt fuer alle Fenster der App. */
+        .modal-dialog:not(.modal-lg) { max-width: 580px; }
+        .modal-content {
+            border: 0;
+            border-radius: 20px;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, .35);
+        }
+        .modal-backdrop.show { opacity: .6; }
+        .modal-header {
+            border-bottom: 0;
+            gap: 14px;
+            padding: 1.4rem 1.5rem .4rem;
+        }
+        .modal-title {
+            font-size: 1.45rem;
+            font-weight: 700;
+        }
+        .modal-body {
+            padding: .75rem 1.5rem 1.25rem;
+            font-size: 1.1rem;
+        }
+        .modal-footer {
+            border-top: 0;
+            flex-wrap: nowrap;
+            gap: 12px;
+            padding: 0 1.5rem 1.5rem;
+        }
+        .modal-footer > * { margin: 0; }
+        .modal-footer .btn {
+            flex: 1 1 0;
+            min-height: 58px;
+            font-size: 1.15rem;
+            font-weight: 600;
+            border-radius: 12px;
+        }
+        .dlg-icon {
+            flex-shrink: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            font-size: 1.45rem;
+        }
+        .dlg-primary { background: rgba(0, 120, 220, .14); color: #0078dc; }
+        .dlg-warning { background: rgba(234, 179, 8, .18);  color: #a16207; }
+        .dlg-success { background: rgba(22, 163, 74, .15);  color: #15803d; }
+        .dlg-danger  { background: rgba(220, 38, 38, .14);  color: #dc2626; }
+        [data-bs-theme="dark"] .dlg-primary { color: #4da3ff; }
+        [data-bs-theme="dark"] .dlg-warning { color: #facc15; }
+        [data-bs-theme="dark"] .dlg-success { color: #4ade80; }
+        [data-bs-theme="dark"] .dlg-danger  { color: #f87171; }
+        /* Schein im Fenster: AE gross, Vorgang und Mappe als Kaestchen. */
+        .dlg-ae {
+            font-size: 2rem;
+            font-weight: 700;
+            letter-spacing: .02em;
+            line-height: 1.2;
+        }
+        .dlg-chips {
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 8px;
+        }
+        .dlg-chips span {
+            padding: 4px 14px;
+            border-radius: 999px;
+            background: var(--bs-tertiary-bg);
+            border: 1px solid var(--bs-border-color);
+            font-weight: 600;
+        }
+        .dlg-question {
+            margin: 1.25rem 0 0;
+            font-size: 1.2rem;
+        }
         
         /* === Aktions-Buttons ===
            Unterbrechung, In Arbeit, Bearbeiten, Löschen, Neu, Abbrechen.
@@ -546,12 +627,13 @@
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content">
                 <div class="modal-header">
+                    <span class="dlg-icon dlg-primary" aria-hidden="true"><i class="bi bi-info-circle"></i></span>
                     <h5 class="modal-title" id="aeMessageTitle">Hinweis</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Schließen"></button>
                 </div>
                 <div class="modal-body fs-5" id="aeMessageText"></div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-primary btn-lg px-5" data-bs-dismiss="modal">OK</button>
+                    <button type="button" class="btn btn-primary btn-lg" data-bs-dismiss="modal">OK</button>
                 </div>
             </div>
         </div>
@@ -600,12 +682,11 @@
         }).map(function (s) { return s.vorgang; }).sort(function (a, b) { return a - b; });
 
         body.textContent = '';
-        var frage = el('p', 'mb-3');
-        frage.appendChild(document.createTextNode('Schein '));
-        frage.appendChild(el('strong', '', 'AE ' + schein.ae_nummer + ' (Vorgang ' + schein.vorgang + ')'));
-        frage.appendChild(document.createTextNode(' wirklich löschen?'));
-        body.appendChild(frage);
-        body.appendChild(el('p', 'text-body-secondary mb-1', 'Der Schein ist in'));
+        body.appendChild(el('div', 'dlg-ae', 'AE ' + schein.ae_nummer));
+        var chips = el('div', 'dlg-chips');
+        chips.appendChild(el('span', '', 'Vorgang ' + schein.vorgang));
+        body.appendChild(chips);
+        body.appendChild(el('p', 'text-body-secondary mt-3 mb-1', 'Der Schein ist in'));
         body.appendChild(el('div', 'fs-4', 'Mappe'));
         body.appendChild(el('div', 'mappe-number', schein.fach));
         body.appendChild(el('p', 'mt-2 mb-3', andere.length
