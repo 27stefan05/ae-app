@@ -611,7 +611,7 @@
         <a href="/uebersicht" class="tab-link {% if request.path == '/uebersicht' %}active{% endif %}">
             <img src="/static/menu.png" width="24" height="24"> <span>Übersicht</span>
         </a>
-        <a href="/einstellungen" class="tab-link {% if request.path == '/einstellungen' %}active{% endif %}">
+        <a href="/einstellungen" class="tab-link {% if request.path in ('/einstellungen', '/login', '/papierkorb') %}active{% endif %}">
             <img src="/static/setting.svg" width="24" height="24"> <span>Einstellungen</span>
         </a>
     </nav>

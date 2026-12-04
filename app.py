@@ -590,9 +590,21 @@ def papierkorb_liste():
     return liste
 
 
+def papierkorb_anzahl():
+    papierkorb_aufraeumen()
+    return Papierkorb.query.count()
+
+
+@app.route('/papierkorb')
+def papierkorb_seite():
+    # Ohne Passwort, erreichbar ueber den Knopf auf Anmeldeseite und Einstellungen.
+    return render_template('papierkorb.html', papierkorb=papierkorb_liste(),
+                           papierkorb_tage=PAPIERKORB_TAGE)
+
+
 @app.route('/papierkorb/<int:id>/wiederherstellen', methods=['POST'])
 def papierkorb_wiederherstellen(id):
-    # Ohne Passwort: Der Papierkorb steht auch auf der Anmeldeseite.
+    # Ohne Passwort, wie die Seite /papierkorb.
     with schein_lock:
         eintrag = db.session.get(Papierkorb, id)
         if not eintrag:
@@ -669,7 +681,7 @@ def einstellungen():
                            max_vorgaenge=get_max_vorgaenge(),
                            orte=orte,
                            firmen=firmen,
-                           papierkorb=papierkorb_liste(),
+                           papierkorb_anzahl=papierkorb_anzahl(),
                            papierkorb_tage=PAPIERKORB_TAGE,
                            error=import_error)
 
@@ -771,8 +783,8 @@ def login():
             session['last_activity'] = datetime.now(timezone.utc).isoformat()
             return redirect('/einstellungen')
         return render_template('login.html', error="Falsches Passwort",
-                               papierkorb=papierkorb_liste(), papierkorb_tage=PAPIERKORB_TAGE)
-    return render_template('login.html', papierkorb=papierkorb_liste(), papierkorb_tage=PAPIERKORB_TAGE)
+                               papierkorb_anzahl=papierkorb_anzahl())
+    return render_template('login.html', papierkorb_anzahl=papierkorb_anzahl())
 
 @app.route('/logout')
 def logout():

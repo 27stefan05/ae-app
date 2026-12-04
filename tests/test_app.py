@@ -733,13 +733,14 @@ def test_geloeschter_schein_liegt_im_papierkorb(client):
     create_schein(client, '7001', firma='Alt GmbH')
     schein = client.get('/scheine').get_json()[0]
     client.delete(f"/delete/{schein['id']}")
-    # Ohne Anmeldung auf der Anmeldeseite ...
-    html = client.get('/login').get_data(as_text=True)
+    # Liste auf eigener Seite, ohne Anmeldung.
+    html = client.get('/papierkorb').get_data(as_text=True)
     assert 'AE 7001' in html and 'Alt GmbH' in html
-    # ... und angemeldet in den Einstellungen.
+    # Knopf mit Anzahl auf Anmeldeseite und in den Einstellungen.
+    assert 'href="/papierkorb"' in client.get('/login').get_data(as_text=True)
     login(client)
     html = client.get('/einstellungen').get_data(as_text=True)
-    assert 'AE 7001' in html and 'Alt GmbH' in html
+    assert 'href="/papierkorb"' in html and 'AE 7001' not in html
 
 
 def test_papierkorb_wiederherstellen_nach_ablauf_von_rueckgaengig(client, monkeypatch):
@@ -750,7 +751,7 @@ def test_papierkorb_wiederherstellen_nach_ablauf_von_rueckgaengig(client, monkey
     assert client.post(f'/restore/{token}').status_code == 410
 
     eintrag = papierkorb_ids()[0]
-    # Ohne Anmeldung, der Papierkorb steht auch auf der Anmeldeseite.
+    # Ohne Anmeldung, wie die Seite /papierkorb.
     resp = client.post(f'/papierkorb/{eintrag}/wiederherstellen')
     assert resp.status_code == 200
     assert resp.get_json()['hinweis'] is None
