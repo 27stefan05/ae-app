@@ -720,3 +720,78 @@ def test_adresszeile_legt_keine_firma_mehr_an(client):
     with app_module.app.app_context():
         assert app_module.Firma.query.count() == 0
         assert app_module.Ort.query.count() == 0
+
+
+# ===================== PAPIERKORB =====================
+
+def papierkorb_ids():
+    with app_module.app.app_context():
+        return [e.id for e in app_module.Papierkorb.query.all()]
+
+
+def test_geloeschter_schein_liegt_im_papierkorb(client):
+    create_schein(client, '7001', firma='Alt GmbH')
+    schein = client.get('/scheine').get_json()[0]
+    client.delete(f"/delete/{schein['id']}")
+    # Liste auf eigener Seite, ohne Anmeldung.
+    html = client.get('/papierkorb').get_data(as_text=True)
+    assert 'AE 7001' in html and 'Alt GmbH' in html
+    # Knopf mit Anzahl auf Anmeldeseite und in den Einstellungen.
+    assert 'href="/papierkorb"' in client.get('/login').get_data(as_text=True)
+    login(client)
+    html = client.get('/einstellungen').get_data(as_text=True)
+    assert 'href="/papierkorb"' in html and 'AE 7001' not in html
+
+
+def test_papierkorb_wiederherstellen_nach_ablauf_von_rueckgaengig(client, monkeypatch):
+    create_schein(client, '7002', firma='Alt GmbH', bemerkung='bitte zurück')
+    before = client.get('/scheine').get_json()[0]
+    token = client.delete(f"/delete/{before['id']}").get_json()['undo']
+    monkeypatch.setattr(app_module, 'UNDO_SECONDS', -1)
+    assert client.post(f'/restore/{token}').status_code == 410
+
+    eintrag = papierkorb_ids()[0]
+    # Ohne Anmeldung, wie die Seite /papierkorb.
+    resp = client.post(f'/papierkorb/{eintrag}/wiederherstellen')
+    assert resp.status_code == 200
+    assert resp.get_json()['hinweis'] is None
+    after = client.get('/scheine').get_json()[0]
+    assert {k: v for k, v in after.items() if k != 'id'} == {k: v for k, v in before.items() if k != 'id'}
+    assert papierkorb_ids() == []
+    assert client.post(f'/papierkorb/{eintrag}/wiederherstellen').status_code == 404
+
+
+def test_papierkorb_nimmt_freie_mappe_wenn_alte_belegt(client):
+    create_schein(client, '7003')
+    schein_id = client.get('/scheine').get_json()[0]['id']
+    client.delete(f'/delete/{schein_id}')
+    create_schein(client, '7004')  # bekommt Mappe 1
+    login(client)
+    resp = client.post(f'/papierkorb/{papierkorb_ids()[0]}/wiederherstellen')
+    assert resp.status_code == 200
+    data = resp.get_json()
+    assert data['fach'] == 2
+    assert 'Mappe 1' in data['hinweis']
+
+
+def test_papierkorb_vorgang_existiert_wieder(client):
+    create_schein(client, '7005')
+    schein_id = client.get('/scheine').get_json()[0]['id']
+    client.delete(f'/delete/{schein_id}')
+    create_schein(client, '7005')
+    login(client)
+    resp = client.post(f'/papierkorb/{papierkorb_ids()[0]}/wiederherstellen')
+    assert resp.status_code == 409
+    assert len(papierkorb_ids()) == 1
+
+
+def test_papierkorb_vergisst_nach_30_tagen(client):
+    create_schein(client, '7006')
+    schein_id = client.get('/scheine').get_json()[0]['id']
+    client.delete(f'/delete/{schein_id}')
+    with app_module.app.app_context():
+        eintrag = app_module.Papierkorb.query.first()
+        eintrag.geloescht_am = app_module.utc_jetzt() - app_module.timedelta(days=31)
+        app_module.db.session.commit()
+        app_module.papierkorb_aufraeumen()
+    assert papierkorb_ids() == []
