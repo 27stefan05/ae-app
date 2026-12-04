@@ -543,6 +543,23 @@
         .osk-space { flex-grow: 5; max-width: none; font-size: 1.1rem; }
         .osk-enter { flex-grow: 1.8; max-width: 170px; background: #0d6efd; border-color: #0d6efd; color: #fff; }
         .osk-key:active, .osk-key.osk-active { background: #0d6efd; border-color: #0d6efd; color: #fff; }
+        /* Rückmeldung beim Tippen: Taste leuchtet kurz, Zeichen als Blase. */
+        .osk-key { transition: background-color .12s ease, transform .08s ease; }
+        .osk-key.osk-pressed {
+            background: #0d6efd; border-color: #0d6efd; color: #fff;
+            transform: scale(.92); transition: none;
+        }
+        .osk-bubble {
+            position: fixed; z-index: 2001; pointer-events: none;
+            min-width: 70px; height: 76px; padding: 0 16px;
+            display: flex; align-items: center; justify-content: center;
+            border-radius: 14px; background: #0d6efd; color: #fff;
+            font-size: 2.4rem; font-weight: 600;
+            box-shadow: 0 8px 22px rgba(0,0,0,.35);
+            opacity: 0; transform: translateX(-50%) scale(.6);
+            transition: opacity .12s ease, transform .12s ease;
+        }
+        .osk-bubble.show { opacity: 1; transform: translateX(-50%) scale(1); }
         .osk-num .osk-row { max-width: 560px; margin-left: auto; margin-right: auto; }
         .osk-num .osk-key { max-width: none; height: 76px; font-size: 1.9rem; }
         .osk-num .osk-space { font-size: 1.1rem; }
