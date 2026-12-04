@@ -10,6 +10,7 @@ import re
 import atexit
 import threading
 import secrets
+import json
 import sqlite3
 import shutil
 from dotenv import load_dotenv
@@ -66,6 +67,21 @@ class Arbeitsschein(db.Model):
     vorgang = db.Column(db.Integer, default=10)
 
     __table_args__ = (db.UniqueConstraint('ae_nummer', 'vorgang', name='_ae_vorgang_uc'),)
+
+class Papierkorb(db.Model):
+    """Gelöschte Scheine, 30 Tage lang wiederherstellbar (Einstellungen).
+
+    daten enthält alle Spalten des Scheins als JSON. ae_nummer, vorgang und
+    fach stehen zusätzlich als Spalten da, für die Anzeige. undo_token ist der
+    Schlüssel für "Rückgängig" direkt nach dem Löschen."""
+    __tablename__ = 'papierkorb'
+    id = db.Column(db.Integer, primary_key=True)
+    geloescht_am = db.Column(db.DateTime, nullable=False, index=True)  # UTC
+    undo_token = db.Column(db.String(32), unique=True, index=True)
+    ae_nummer = db.Column(db.String(20), nullable=False)
+    vorgang = db.Column(db.Integer)
+    fach = db.Column(db.Integer)
+    daten = db.Column(db.Text, nullable=False)
 
 class Ort(db.Model):
     __tablename__ = 'ort'
@@ -455,19 +471,77 @@ def change_status(id):
     db.session.commit()
     return jsonify({'message': 'Status geändert'})
 
-# Gelöschte Scheine bleiben kurz im Speicher, damit "Rückgängig" geht.
-# Die Oberfläche bietet das 10 Sekunden an, der Server hält etwas länger.
-# Schlüssel ist ein Zufallswert, nicht die Datenbank-ID: SQLite vergibt IDs
-# gelöschter Zeilen neu. Nach einem Neustart ist die Liste leer, das ist gewollt.
+# Gelöschte Scheine kommen in den Papierkorb (Tabelle papierkorb) und bleiben
+# dort PAPIERKORB_TAGE lang, wiederherstellbar über die Einstellungen.
+# "Rückgängig" direkt nach dem Löschen nutzt denselben Eintrag über einen
+# Zufallsschlüssel (nicht die ID: SQLite vergibt IDs gelöschter Zeilen neu).
+# Die Oberfläche bietet Rückgängig 10 Sekunden an, der Server etwas länger.
 UNDO_SECONDS = 60
-recently_deleted = {}
+PAPIERKORB_TAGE = 30
+DATUMS_SPALTEN = ('ausgabedatum', 'rueckgabedatum')
 
 
-def forget_old_deletions():
-    cutoff = datetime.now(timezone.utc) - timedelta(seconds=UNDO_SECONDS)
-    for key, (deleted_at, _) in list(recently_deleted.items()):
-        if deleted_at < cutoff:
-            recently_deleted.pop(key, None)
+def utc_jetzt():
+    """Aktuelle Zeit in UTC ohne Zeitzone (so liefert SQLite sie zurück)."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def schein_als_json(schein):
+    daten = {}
+    for c in Arbeitsschein.__table__.columns:
+        if c.name == 'id':
+            continue
+        wert = getattr(schein, c.name)
+        daten[c.name] = wert.isoformat() if isinstance(wert, datetime) else wert
+    return json.dumps(daten)
+
+
+def schein_aus_json(text):
+    daten = json.loads(text)
+    for name in DATUMS_SPALTEN:
+        if daten.get(name):
+            daten[name] = datetime.fromisoformat(daten[name])
+    return daten
+
+
+def papierkorb_aufraeumen():
+    grenze = utc_jetzt() - timedelta(days=PAPIERKORB_TAGE)
+    Papierkorb.query.filter(Papierkorb.geloescht_am < grenze).delete()
+    db.session.commit()
+
+
+def aus_papierkorb_holen(eintrag, neue_mappe_erlaubt):
+    """Legt den Schein wieder an und entfernt ihn aus dem Papierkorb.
+
+    Gibt (schein, hinweis, None) zurück oder (None, None, (fehler, status)).
+    Liegen noch Vorgänge derselben AE da, kommt er in deren Mappe. Sonst in
+    seine alte Mappe; ist die belegt, mit neue_mappe_erlaubt in die nächste
+    freie (Papierkorb), sonst Fehler (Rückgängig)."""
+    columns = schein_aus_json(eintrag.daten)
+    if Arbeitsschein.query.filter_by(ae_nummer=columns['ae_nummer'], vorgang=columns['vorgang']).first():
+        return None, None, ('Diese AE-Nummer mit diesem Vorgang existiert inzwischen wieder.', 409)
+    hinweis = None
+    ae_fach = get_fach_for_ae(columns['ae_nummer'])
+    if ae_fach is not None:
+        # Andere Vorgänge dieser AE liegen noch da: zurück in deren Mappe.
+        columns['fach'] = ae_fach
+    elif Arbeitsschein.query.filter_by(fach=columns['fach']).first():
+        if not neue_mappe_erlaubt:
+            return None, None, (f"Mappe {columns['fach']} ist inzwischen wieder belegt.", 409)
+        frei = get_next_fach()
+        if frei is None:
+            return None, None, ('Alle Mappen sind belegt.', 409)
+        hinweis = f"Mappe {columns['fach']} ist inzwischen belegt, der Schein kommt in Mappe {frei}."
+        columns['fach'] = frei
+    schein = Arbeitsschein(**columns)
+    db.session.add(schein)
+    db.session.delete(eintrag)
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return None, None, ('Diese AE-Nummer mit diesem Vorgang existiert inzwischen wieder.', 409)
+    return schein, hinweis, None
 
 
 @app.route('/delete/<int:id>', methods=['DELETE'])
@@ -476,41 +550,61 @@ def delete_schein(id):
         schein = db.session.get(Arbeitsschein, id)
         if not schein:
             return jsonify({'error': 'Arbeitsschein nicht gefunden'}), 404
-        columns = {c.name: getattr(schein, c.name) for c in Arbeitsschein.__table__.columns if c.name != 'id'}
+        token = secrets.token_urlsafe(12)
+        db.session.add(Papierkorb(geloescht_am=utc_jetzt(), undo_token=token,
+                                  ae_nummer=schein.ae_nummer, vorgang=schein.vorgang,
+                                  fach=schein.fach, daten=schein_als_json(schein)))
         db.session.delete(schein)
         db.session.commit()
-        forget_old_deletions()
-        token = secrets.token_urlsafe(12)
-        recently_deleted[token] = (datetime.now(timezone.utc), columns)
+        papierkorb_aufraeumen()
     return jsonify({'message': 'Arbeitsschein erfolgreich gelöscht', 'undo': token})
 
 
 @app.route('/restore/<token>', methods=['POST'])
 def restore_schein(token):
     with schein_lock:
-        forget_old_deletions()
-        entry = recently_deleted.get(token)
-        if not entry:
+        eintrag = Papierkorb.query.filter_by(undo_token=token).first()
+        if not eintrag or eintrag.geloescht_am < utc_jetzt() - timedelta(seconds=UNDO_SECONDS):
             return jsonify({'error': 'Rückgängig ist nicht mehr möglich.'}), 410
-        columns = dict(entry[1])
-        if Arbeitsschein.query.filter_by(ae_nummer=columns['ae_nummer'], vorgang=columns['vorgang']).first():
-            return jsonify({'error': 'Diese AE-Nummer mit diesem Vorgang existiert inzwischen wieder.'}), 409
-        ae_fach = get_fach_for_ae(columns['ae_nummer'])
-        if ae_fach is not None:
-            # Andere Vorgänge dieser AE liegen noch da: zurück in deren Mappe.
-            columns['fach'] = ae_fach
-        elif Arbeitsschein.query.filter_by(fach=columns['fach']).first():
-            return jsonify({'error': f"Mappe {columns['fach']} ist inzwischen wieder belegt."}), 409
-        schein = Arbeitsschein(**columns)
-        db.session.add(schein)
-        try:
-            db.session.commit()
-        except IntegrityError:
-            db.session.rollback()
-            return jsonify({'error': 'Diese AE-Nummer mit diesem Vorgang existiert inzwischen wieder.'}), 409
-        # Erst nach Erfolg vergessen; bei Fehler bleibt der Schein wiederherstellbar.
-        recently_deleted.pop(token, None)
+        schein, _, fehler = aus_papierkorb_holen(eintrag, neue_mappe_erlaubt=False)
+        if fehler:
+            return jsonify({'error': fehler[0]}), fehler[1]
     return jsonify({'message': 'Arbeitsschein wiederhergestellt', 'id': schein.id})
+
+
+def papierkorb_liste():
+    papierkorb_aufraeumen()
+    liste = []
+    for e in Papierkorb.query.order_by(Papierkorb.geloescht_am.desc()).all():
+        daten = json.loads(e.daten)
+        lokal = e.geloescht_am.replace(tzinfo=timezone.utc).astimezone()
+        liste.append({
+            'id': e.id,
+            'ae_nummer': e.ae_nummer,
+            'vorgang': e.vorgang,
+            'fach': e.fach,
+            'firma': daten.get('firma') or '',
+            'ort': daten.get('ort') or '',
+            'geloescht': lokal.strftime('%d.%m.%Y %H:%M'),
+        })
+    return liste
+
+
+@app.route('/papierkorb/<int:id>/wiederherstellen', methods=['POST'])
+def papierkorb_wiederherstellen(id):
+    guard = require_login()
+    if guard:
+        return guard
+    with schein_lock:
+        eintrag = db.session.get(Papierkorb, id)
+        if not eintrag:
+            return jsonify({'error': 'Eintrag nicht mehr im Papierkorb.'}), 404
+        schein, hinweis, fehler = aus_papierkorb_holen(eintrag, neue_mappe_erlaubt=True)
+        if fehler:
+            return jsonify({'error': fehler[0]}), fehler[1]
+    return jsonify({'message': 'Arbeitsschein wiederhergestellt', 'id': schein.id,
+                    'ae_nummer': schein.ae_nummer, 'vorgang': schein.vorgang,
+                    'fach': schein.fach, 'hinweis': hinweis})
 
 @app.route('/einstellungen', methods=['GET', 'POST'])
 def einstellungen():
@@ -577,6 +671,8 @@ def einstellungen():
                            max_vorgaenge=get_max_vorgaenge(),
                            orte=orte,
                            firmen=firmen,
+                           papierkorb=papierkorb_liste(),
+                           papierkorb_tage=PAPIERKORB_TAGE,
                            error=import_error)
 
 @app.route('/ort', methods=['POST'])
@@ -951,6 +1047,15 @@ with app.app_context():
 scheduler = BackgroundScheduler(job_defaults={'misfire_grace_time': 3600, 'coalesce': True})
 scheduler.add_job(lambda: run_scheduled(generate_pdf), 'cron', hour=18, minute=0, id='daily_pdf')
 scheduler.add_job(lambda: run_scheduled(backup_database), 'cron', hour=3, minute=0, id='daily_backup')
+
+
+def papierkorb_aufraeumen_job():
+    with app.app_context():
+        papierkorb_aufraeumen()
+
+
+scheduler.add_job(lambda: run_scheduled(papierkorb_aufraeumen_job), 'cron', hour=3, minute=30,
+                  id='daily_papierkorb', misfire_grace_time=3600, coalesce=True)
 if os.environ.get('AE_SCHEDULER', '1') != '0':
     scheduler.add_job(lambda: run_scheduled(backup_if_overdue), 'date',
                       run_date=datetime.now() + timedelta(seconds=60), id='catch_up_backup')
