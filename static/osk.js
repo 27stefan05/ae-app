@@ -11,6 +11,8 @@
 // - Tippen auf einer echten Tastatur oder dem Scanner blendet sie aus.
 // - Umschalttaste: einmal = nächster Buchstabe groß, zweimal schnell =
 //   Feststelltaste (bleibt groß, bis man sie wieder antippt).
+// - Rückmeldung beim Tippen: Die Taste leuchtet kurz blau, bei Zeichen
+//   erscheint darüber eine Blase mit dem Zeichen (wie am Handy).
 (function () {
     var AUTO_MS = 1000;
     var DOUBLE_TAP_MS = 400;
@@ -42,6 +44,14 @@
     panel.className = 'osk';
     panel.setAttribute('aria-hidden', 'true');
     document.body.appendChild(panel);
+
+    var bubble = document.createElement('div');
+    bubble.className = 'osk-bubble';
+    bubble.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(bubble);
+    var PRESS_MS = 140;
+    var BUBBLE_MS = 260;
+    var bubbleTimer = null;
 
     var target = null;
     var shift = false;
@@ -111,6 +121,7 @@
 
     function hide() {
         target = null;
+        bubble.classList.remove('show');
         panel.classList.remove('osk-open');
         panel.setAttribute('aria-hidden', 'true');
         document.body.style.paddingBottom = '';
@@ -194,8 +205,30 @@
         }
     }
 
+    // Rückmeldung: Taste kurz einfärben, Zeichen als Blase darüber zeigen.
+    function flash(btn) {
+        btn.classList.add('osk-pressed');
+        setTimeout(function () { btn.classList.remove('osk-pressed'); }, PRESS_MS);
+        var key = btn.dataset.key;
+        if (key in LABELS) return;   // Sondertasten nur einfärben
+        if (target && target.type === 'password') return;   // Passwort nicht zeigen
+        var rect = btn.getBoundingClientRect();
+        bubble.textContent = btn.textContent;
+        bubble.style.left = (rect.left + rect.width / 2) + 'px';
+        bubble.style.top = (rect.top - 84) + 'px';
+        bubble.classList.remove('show');
+        void bubble.offsetWidth;     // Animation neu starten
+        bubble.classList.add('show');
+        clearTimeout(bubbleTimer);
+        bubbleTimer = setTimeout(function () { bubble.classList.remove('show'); }, BUBBLE_MS);
+    }
+
     // Tasten: Fokus nicht vom Eingabefeld wegnehmen.
-    panel.addEventListener('pointerdown', function (e) { e.preventDefault(); });
+    panel.addEventListener('pointerdown', function (e) {
+        e.preventDefault();
+        var btn = e.target.closest('[data-key]');
+        if (btn) flash(btn);
+    });
     panel.addEventListener('mousedown', function (e) { e.preventDefault(); });
     panel.addEventListener('click', function (e) {
         var btn = e.target.closest('[data-key]');
