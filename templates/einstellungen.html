@@ -188,13 +188,13 @@
                         {% endfor %}
                         <div class="text-body-secondary mt-1">
                             Letztes Backup:
-                            {% if backup.lokal %}{{ backup.lokal.zeit }} ({{ backup.lokal.stunden|round|int }} Std.){% else %}keins{% endif %}
+                            {% if backup.lokal %}{{ backup.lokal.zeit }} ({{ backup.lokal.alter }}){% else %}keins{% endif %}
                         </div>
                         <div class="text-body-secondary">
                             Backup-SSD:
                             {% if not backup.extern_konfiguriert %}nicht eingerichtet
                             {% elif not backup.extern_erreichbar %}nicht erreichbar
-                            {% elif backup.extern %}{{ backup.extern.zeit }}
+                            {% elif backup.extern %}{{ backup.extern.zeit }} ({{ backup.extern.alter }})
                             {% else %}noch kein Backup{% endif %}
                         </div>
                         {% if backup.speicher %}
