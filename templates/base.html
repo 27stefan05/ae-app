@@ -986,7 +986,7 @@
     // Reine Hinweisfenster (Mappe, Meldung) schliessen sich bei einem Scan
     // und geben ihn an das Suchfeld weiter, damit der naechste Schein nicht
     // ins Leere gescannt wird.
-    var INFO_MODALS = ['mappeModal', 'aeMessageModal'];
+    var INFO_MODALS = ['mappeModal', 'aeMessageModal', 'eingezogenModal'];
     var typedIntoModal = '';
     document.addEventListener('shown.bs.modal', function () { typedIntoModal = ''; });
     document.addEventListener('keydown', function (e) {

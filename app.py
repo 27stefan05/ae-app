@@ -271,7 +271,10 @@ def text_fields(data):
         values[key] = value
     return values
 
-STATUS_VALUES = {'ausgegeben', 'in arbeit', 'zurueckgegeben'}
+STATUS_VALUES = {'ausgegeben', 'in arbeit', 'zurueckgegeben', 'eingezogen'}
+# Nicht in Arbeit: unterbrochen (Schein liegt in der Mappe) oder eingezogen
+# (Schein liegt woanders, die Mappe bleibt für ihn reserviert).
+INAKTIV = ('zurueckgegeben', 'eingezogen')
 SESSION_TIMEOUT_SECONDS = 900
 
 
@@ -333,6 +336,9 @@ def edit_draft(schein, source):
         'draft_personen': picked('personen', schein.personen),
         'draft_telefon': picked('telefonnummer', schein.telefonnummer or ''),
         'draft_bemerkung': picked('bemerkung', schein.bemerkung or ''),
+        # Haken "eingezogen": nach einem Fehler so, wie er abgeschickt wurde.
+        'draft_eingezogen': (bool(source.get('eingezogen')) if source is not None and 'eingezogen_form' in source
+                             else schein.status == 'eingezogen'),
     }
 
 DOUBLE_SUBMIT_SECONDS = 15
@@ -374,7 +380,7 @@ def get_scheine():
         'rueckgabedatum': als_utc_iso(s.rueckgabedatum),
         # Ab wann "seit ..." zählt: aktiv ab dem letzten In-Arbeit-Setzen,
         # unterbrochen ab der Unterbrechung.
-        'seit': als_utc_iso((s.rueckgabedatum if s.status == 'zurueckgegeben' else s.in_arbeit_seit)
+        'seit': als_utc_iso((s.rueckgabedatum if s.status in INAKTIV else s.in_arbeit_seit)
                             or s.ausgabedatum)
     } for s in scheine])
 
@@ -505,6 +511,20 @@ def edit(id):
             schein.vorgang = vorgang
             for key, value in texts.items():
                 setattr(schein, key, value)
+            # Haken "Schein ist eingezogen": Schein liegt woanders, die Mappe
+            # bleibt reserviert. Haken raus: wieder im Umlauf, er kommt zurück
+            # in seine Mappe (unterbrochen), ein Scan setzt ihn dann in Arbeit.
+            wechsel = None
+            if 'eingezogen_form' in data:
+                soll_eingezogen = bool(data.get('eingezogen'))
+                if soll_eingezogen and schein.status != 'eingezogen':
+                    schein.status = 'eingezogen'
+                    schein.rueckgabedatum = datetime.now(timezone.utc)
+                    wechsel = 'eingezogen'
+                elif not soll_eingezogen and schein.status == 'eingezogen':
+                    schein.status = 'zurueckgegeben'
+                    schein.rueckgabedatum = datetime.now(timezone.utc)
+                    wechsel = 'zurueck'
 
         try:
             db.session.commit()
@@ -512,7 +532,8 @@ def edit(id):
             db.session.rollback()
             return render_error("Diese AE-Nummer mit diesem Vorgang existiert bereits!")
 
-        return redirect('/')
+        # Startseite zeigt dann, was mit dem Schein in der Mappe passieren muss.
+        return redirect(f'/?{wechsel}={schein.id}' if wechsel else '/')
 
     orte = Ort.query.order_by(func.lower(Ort.name).asc()).all()
     firmen = Firma.query.order_by(func.lower(Firma.name).asc()).all()
@@ -531,8 +552,8 @@ def change_status(id):
     schein.status = status
     # Wieder in Arbeit: das alte Rückgabedatum gilt nicht mehr, die Dauer
     # auf der Karte beginnt neu.
-    schein.rueckgabedatum = datetime.now(timezone.utc) if status == 'zurueckgegeben' else None
-    if status != 'zurueckgegeben':
+    schein.rueckgabedatum = datetime.now(timezone.utc) if status in INAKTIV else None
+    if status not in INAKTIV:
         schein.in_arbeit_seit = datetime.now(timezone.utc)
     db.session.commit()
     return jsonify({'message': 'Status geändert'})
@@ -977,7 +998,7 @@ def generate_pdf():
         headers = ["AE-Nummer", "Vorgang", "Mappe", "Firma", "Ort", "Mitarbeiter", "Telefon", "Status", "Bemerkung"]
         data = [[Paragraph(pdf_safe(h), header_style) for h in headers]]
         for s in scheine:
-            status_de = "In Arbeit" if s.status in ['ausgegeben', 'in arbeit'] else "Zurück"
+            status_de = {'zurueckgegeben': "Zurück", 'eingezogen': "Eingezogen"}.get(s.status, "In Arbeit")
             row = [
                 s.ae_nummer,
                 str(s.vorgang),

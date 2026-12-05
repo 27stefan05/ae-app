@@ -86,6 +86,9 @@ function statusBadge(status) {
     if (status === 'ausgegeben' || status === 'in arbeit') {
         return '<span class="badge bg-success">In Arbeit</span>';
     }
+    if (status === 'eingezogen') {
+        return '<span class="badge bg-danger">Eingezogen</span>';
+    }
     return '<span class="badge bg-secondary">Zurückgegeben</span>';
 }
 
@@ -104,9 +107,11 @@ function renderStatistik() {
     const heuteAusgegeben = allScheine.filter(s => s.ausgabedatum && new Date(s.ausgabedatum).toDateString() === heute).length;
     const draussen = allScheine.filter(s => s.status === 'ausgegeben' || s.status === 'in arbeit').length;
     const unterbrochen = allScheine.filter(s => s.status === 'zurueckgegeben').length;
+    const eingezogen = allScheine.filter(s => s.status === 'eingezogen').length;
     const aeAnzahl = new Set(allScheine.map(s => String(s.ae_nummer))).size;
     document.getElementById('statistik').textContent =
         `Heute ausgegeben: ${heuteAusgegeben} · In Arbeit: ${draussen} · Unterbrochen: ${unterbrochen} · ` +
+        (eingezogen ? `Eingezogen: ${eingezogen} · ` : '') +
         `Belegte Mappen: ${aeAnzahl}`;
 }
 
