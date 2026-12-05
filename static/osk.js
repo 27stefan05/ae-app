@@ -75,8 +75,8 @@
     }
 
     function shiftLabel() {
-        var icon = capsLock ? 'bi-capslock-fill' : (shift ? 'bi-shift-fill' : 'bi-shift');
-        return '<i class="bi ' + icon + '" aria-hidden="true"></i>';
+        var datei = capsLock ? 'feststell.svg' : (shift ? 'umschalt_aktiv.svg' : 'umschalt.svg');
+        return '<span class="ae-ico" style="--icon: url(/static/' + datei + ')" aria-hidden="true"></span>';
     }
 
     function keyHtml(key) {

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Umschalttaste (leer) im Stil der Uniper-Symbole. -->
+<svg id="shift" xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 283.4645669 283.4645669">
+  <path fill="none" stroke="#0476d9" stroke-width="14.5" stroke-linecap="round" stroke-linejoin="round" d="M141.7,30 L258,148 H196 V240 C196,247 190,253 183,253 H100.5 C93.5,253 87.5,247 87.5,240 V148 H25.5 Z"/>
+</svg>
