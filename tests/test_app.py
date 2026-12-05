@@ -972,3 +972,12 @@ def test_ssd_kopie_klappt_ohne_chmod(tmp_path, monkeypatch):
     app_module.auf_ssd_kopieren(str(quelle), str(ziel))
     assert ziel.read_text() == 'x'
     assert int(os.path.getmtime(ziel)) == 1_700_000_000
+
+
+def test_alter_text():
+    td = app_module.timedelta
+    assert app_module.alter_text(td(seconds=20)) == 'gerade eben'
+    assert app_module.alter_text(td(minutes=5)) == 'vor 5 Min.'
+    assert app_module.alter_text(td(hours=3, minutes=10)) == 'vor 3 Std.'
+    assert app_module.alter_text(td(hours=30)) == 'vor 1 Tag'
+    assert app_module.alter_text(td(days=4)) == 'vor 4 Tagen'

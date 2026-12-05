@@ -119,6 +119,27 @@ FSTAB_ZEILE="LABEL=$LABEL $MOUNT exfat defaults,nofail,x-systemd.device-timeout=
 sed -i "\#[[:space:]]$MOUNT[[:space:]]#d" /etc/fstab
 echo "$FSTAB_ZEILE" >> /etc/fstab
 systemctl daemon-reload
+
+# Beim Anstecken im Betrieb automatisch einbinden (fstab wirkt sonst nur beim
+# Hochfahren). Die udev-Regel startet einen kleinen Dienst, sobald eine
+# Partition mit dem Namen AEBACKUP auftaucht; der bindet sie laut fstab ein.
+# Beim Abziehen hängt systemd die SSD selbst aus.
+cat > /etc/systemd/system/ae-backup-ssd.service << EOF
+[Unit]
+Description=Backup-SSD ($LABEL) nach dem Anstecken einbinden
+
+[Service]
+Type=oneshot
+# Toten Einhängepunkt (SSD abgezogen, aber noch eingehängt) erst wegräumen.
+ExecStart=/bin/sh -c 'if mountpoint -q $MOUNT && ! ls $MOUNT >/dev/null 2>&1; then umount -l $MOUNT; fi; mountpoint -q $MOUNT || mount $MOUNT'
+EOF
+cat > /etc/udev/rules.d/99-ae-backup-ssd.rules << EOF
+# Backup-SSD (Name $LABEL) beim Anstecken einbinden. Angelegt von deploy/backup-ssd.sh.
+ACTION=="add", SUBSYSTEM=="block", ENV{ID_FS_LABEL}=="$LABEL", ENV{SYSTEMD_WANTS}+="ae-backup-ssd.service"
+EOF
+systemctl daemon-reload
+udevadm control --reload-rules
+
 mountpoint -q "$MOUNT" || mount "$MOUNT"
 
 echo "==> Backup-Ordner für $KIOSK_USER ..."
@@ -154,6 +175,7 @@ ls -l "$ZIEL" | tail -n 3
 df -h "$MOUNT" | tail -n 1
 echo ""
 echo "Prüfen: Einstellungen -> Datenbank-Backup zeigt die Backup-SSD."
-echo "Nach einem Neustart (sudo reboot) muss die SSD wieder da sein:"
+echo "Nach einem Neustart oder Ab- und Anstecken muss die SSD wieder da sein:"
 echo "  findmnt $MOUNT"
+echo "SSD nur abziehen, wenn gerade kein Backup läuft (nicht um 03:00)." 
 echo "================================================================"

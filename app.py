@@ -1175,6 +1175,20 @@ def version_info():
     return info
 
 
+def alter_text(dauer):
+    """Wie lange her, lesbar: gerade eben, vor 5 Min., vor 3 Std., vor 2 Tagen."""
+    minuten = max(0, int(dauer.total_seconds() // 60))
+    if minuten < 1:
+        return 'gerade eben'
+    if minuten < 60:
+        return f'vor {minuten} Min.'
+    stunden = minuten // 60
+    if stunden < 24:
+        return f'vor {stunden} Std.'
+    tage = stunden // 24
+    return 'vor 1 Tag' if tage == 1 else f'vor {tage} Tagen'
+
+
 def backup_status():
     """Zustand der Backups für die Einstellungen (lokal, Backup-SSD, Speicher)."""
     jetzt = datetime.now()
@@ -1187,7 +1201,8 @@ def backup_status():
         neu = neueste_backup_datei(lokal_dir)
         if neu:
             status['lokal'] = {'zeit': neu[1].strftime('%d.%m.%Y %H:%M'),
-                               'stunden': round((jetzt - neu[1]).total_seconds() / 3600, 1)}
+                               'stunden': round((jetzt - neu[1]).total_seconds() / 3600, 1),
+                               'alter': alter_text(jetzt - neu[1])}
     if BACKUP_DIR:
         status['extern_erreichbar'] = os.path.isdir(BACKUP_DIR)
         if status['extern_erreichbar']:
@@ -1195,7 +1210,8 @@ def backup_status():
             neu = neueste_backup_datei(BACKUP_DIR)
             if neu:
                 status['extern'] = {'zeit': neu[1].strftime('%d.%m.%Y %H:%M'),
-                                    'stunden': round((jetzt - neu[1]).total_seconds() / 3600, 1)}
+                                    'stunden': round((jetzt - neu[1]).total_seconds() / 3600, 1),
+                                    'alter': alter_text(jetzt - neu[1])}
 
     w = status['warnungen']
     if not status['lokal']:
