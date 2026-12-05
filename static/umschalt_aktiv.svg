@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Umschalttaste (aktiv, gefüllt) im Stil der Uniper-Symbole. -->
+<!-- Umschalttaste (aktiv, gefüllt) im Stil der Uniper-Symbole nach Styleguide: Raster 100 mm = 283,46 pt,
+     Strich 14,5 pt, runde Linienenden, Eckradius 8 mm = 22,68 pt, Abstand 29 pt. -->
 <svg id="shift_fill" xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 283.4645669 283.4645669">
-  <path fill="#0476d9" stroke="#0476d9" stroke-width="14.5" stroke-linecap="round" stroke-linejoin="round" d="M141.7,30 L258,148 H196 V240 C196,247 190,253 183,253 H100.5 C93.5,253 87.5,247 87.5,240 V148 H25.5 Z"/>
+  <path fill="#0476d9" stroke="#0476d9" stroke-width="14.5" stroke-linecap="round" stroke-linejoin="round" d="M141.73,28 L258,146 H195.5 V227.32 A22.68 22.68 0 0 1 172.82,250 H110.63999999999999 A22.68 22.68 0 0 1 87.96,227.32 V146 H25.46 Z"/>
 </svg>
