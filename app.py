@@ -1154,7 +1154,7 @@ def version_info():
         with open(os.path.join(repo, '.git', 'logs', 'HEAD'), encoding='utf-8', errors='replace') as f:
             letzte = f.read().strip().splitlines()[-1]
         zeit = letzte.split('>', 1)[1].split()[0]
-        info['aktualisiert'] = datetime.fromtimestamp(int(zeit)).strftime('%d.%m.%Y %H:%M')
+        info['aktualisiert'] = datetime.fromtimestamp(int(zeit)).strftime('%d.%m.%Y')
     except (OSError, IndexError, ValueError):
         info['aktualisiert'] = info['stand']
     _version_cache = info
