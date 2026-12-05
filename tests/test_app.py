@@ -951,3 +951,11 @@ def test_version_in_einstellungen(client):
     if info['aktualisiert']:
         assert f"letztes Update {info['aktualisiert']}" in html
     assert 'built-in method' not in html
+
+
+def test_keine_doppelten_style_attribute():
+    # Zweites style= ignoriert der Browser (so war das Reinigen-Symbol zu klein).
+    import re, pathlib
+    root = pathlib.Path(app_module.__file__).parent
+    for f in list((root / 'templates').glob('*.html')) + list((root / 'static').glob('*.js')):
+        assert not re.search(r'style="[^"]*"[^>]*style="', f.read_text(encoding='utf-8')), f.name
