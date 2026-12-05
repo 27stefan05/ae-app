@@ -50,6 +50,29 @@
 
     </div>
 
+    <!-- Anzeige: "seit wann draußen" auf den Karten -->
+    <div class="card mb-4">
+        <div class="card-header bg-light">
+            <h6 class="mb-0">Anzeige: Dauer auf den Karten</h6>
+        </div>
+        <div class="card-body">
+            <form method="POST" class="d-flex flex-wrap align-items-center gap-4">
+                <input type="hidden" name="anzeige_form" value="1">
+                <div class="form-check form-switch fs-5 mb-0">
+                    <input class="form-check-input" type="checkbox" role="switch" id="dauerAnzeigen" name="dauer_anzeigen" value="1" {% if dauer_anzeigen %}checked{% endif %}>
+                    <label class="form-check-label" for="dauerAnzeigen">„seit …“ anzeigen</label>
+                </div>
+                <div class="input-group" style="max-width: 360px;">
+                    <span class="input-group-text">gelb markieren ab</span>
+                    <input type="number" name="dauer_markieren_ab" class="form-control" value="{{ dauer_markieren_ab }}" min="0" max="720" inputmode="numeric">
+                    <span class="input-group-text">Std.</span>
+                </div>
+                <button type="submit" class="btn btn-primary">Speichern</button>
+            </form>
+            <small class="text-muted">0 Stunden = nie markieren. Markiert werden nur ausgegebene Scheine, keine unterbrochenen.</small>
+        </div>
+    </div>
+
     <div class="row">
 
         <!-- Orte + Firmen nebeneinander -->
@@ -156,6 +179,29 @@
                 <div class="card-body">
                     <button id="backupNowBtn" class="btn btn-primary">Jetzt Backup erstellen</button>
                     <div id="backupResult" class="mt-3"></div>
+                    <!-- Zustand der Backups: ohne Netz merkt es sonst niemand -->
+                    <div class="small mt-3">
+                        {% for w in backup.warnungen %}
+                        <div class="text-danger fw-semibold"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>{{ w }}</div>
+                        {% endfor %}
+                        <div class="text-body-secondary mt-1">
+                            Letztes Backup:
+                            {% if backup.lokal %}{{ backup.lokal.zeit }} ({{ backup.lokal.stunden|round|int }} Std.){% else %}keins{% endif %}
+                        </div>
+                        <div class="text-body-secondary">
+                            Backup-SSD:
+                            {% if not backup.extern_konfiguriert %}nicht eingerichtet
+                            {% elif not backup.extern_erreichbar %}nicht erreichbar
+                            {% elif backup.extern %}{{ backup.extern.zeit }}
+                            {% else %}noch kein Backup{% endif %}
+                        </div>
+                        {% if backup.speicher %}
+                        <div class="text-body-secondary">Frei Systemplatte: {{ backup.speicher.frei_gb }} GB ({{ backup.speicher.frei_prozent }} %)</div>
+                        {% endif %}
+                        {% if backup.speicher_extern %}
+                        <div class="text-body-secondary">Frei Backup-SSD: {{ backup.speicher_extern.frei_gb }} GB ({{ backup.speicher_extern.frei_prozent }} %)</div>
+                        {% endif %}
+                    </div>
                 </div>
             </div>
         </div>

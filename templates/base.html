@@ -362,6 +362,29 @@
         .ae-chevron { transition: transform .15s ease; }
         .ae-card.open .ae-chevron { transform: rotate(180deg); }
 
+        /* "Seit wann draußen" auf den Karten. Ab der eingestellten Dauer gelb. */
+        .ae-seit {
+            display: inline-block;
+            margin-left: 10px;
+            padding: 1px 10px;
+            border-radius: 999px;
+            font-size: .85rem;
+            font-weight: 500;
+            white-space: nowrap;
+            background: rgba(255, 255, 255, .2);
+        }
+        .tree-row .ae-seit {
+            background: var(--bs-tertiary-bg);
+            border: 1px solid var(--bs-border-color);
+        }
+        .ae-seit.ae-seit-alt,
+        .tree-row .ae-seit.ae-seit-alt {
+            background: #facc15;
+            border-color: #facc15;
+            color: #1c1404;
+            font-weight: 700;
+        }
+
         /* === Dialogfenster ===
            Runde Karte mit Symbol oben links, grosse Knoepfe in voller Breite
            (Touch). Gilt fuer alle Fenster der App. */
@@ -640,6 +663,17 @@
     </nav>
     </div>
 
+    {% if uhr_warnung %}
+    <!-- Uhr offensichtlich falsch (ohne Netz stellt sie niemand nach) -->
+    <div class="alert alert-danger mx-4 mt-4 mb-0 d-flex gap-3 align-items-start" role="alert">
+        <i class="bi bi-clock-history fs-3" aria-hidden="true"></i>
+        <div>
+            <strong>Uhrzeit prüfen!</strong> {{ uhr_warnung }}
+            Neue Scheine bekämen sonst falsche Zeiten. Bitte die Uhrzeit vom Admin korrigieren lassen.
+        </div>
+    </div>
+    {% endif %}
+
     <!-- Content -->
     <div class="p-4">
         {% block content %}{% endblock %}
@@ -830,6 +864,39 @@
         setHeight();
         if (window.ResizeObserver) new ResizeObserver(setHeight).observe(top);
         window.addEventListener('resize', setHeight);
+    })();
+
+    // "Seit wann draußen": Text und Markierung für die Karten (Startseite,
+    // Übersicht). Einstellung in den Einstellungen, Text läuft jede Minute mit.
+    window.aeDauer = {{ dauer_config|tojson }};
+    (function () {
+        function text(iso) {
+            var min = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
+            if (min < 1) return 'gerade eben';
+            if (min < 60) return 'seit ' + min + ' Min.';
+            var std = Math.floor(min / 60);
+            if (std < 24) return 'seit ' + std + ' Std.';
+            var tage = Math.floor(std / 24);
+            return tage === 1 ? 'seit 1 Tag' : 'seit ' + tage + ' Tagen';
+        }
+        function alt(iso, aktiv) {
+            var ab = window.aeDauer.abStunden;
+            return aktiv && ab > 0 && (Date.now() - new Date(iso).getTime()) >= ab * 3600000;
+        }
+        // HTML für eine Karte; leer, wenn ausgeschaltet oder ohne Datum.
+        window.aeSeitHtml = function (s) {
+            if (!window.aeDauer.an || !s.ausgabedatum) return '';
+            var aktiv = s.status === 'ausgegeben' || s.status === 'in arbeit';
+            return '<span class="ae-seit' + (alt(s.ausgabedatum, aktiv) ? ' ae-seit-alt' : '') +
+                '" data-seit="' + s.ausgabedatum + '" data-aktiv="' + (aktiv ? 1 : 0) + '">' +
+                text(s.ausgabedatum) + '</span>';
+        };
+        setInterval(function () {
+            document.querySelectorAll('[data-seit]').forEach(function (el) {
+                el.textContent = text(el.dataset.seit);
+                el.classList.toggle('ae-seit-alt', alt(el.dataset.seit, el.dataset.aktiv === '1'));
+            });
+        }, 60000);
     })();
 
     // Reinigungsmodus: 30 Sekunden lang schluckt ein schwarzer Vorhang jede

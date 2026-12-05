@@ -795,3 +795,57 @@ def test_papierkorb_vergisst_nach_30_tagen(client):
         app_module.db.session.commit()
         app_module.papierkorb_aufraeumen()
     assert papierkorb_ids() == []
+
+
+# ===================== DAUER, UHR, BACKUP-STATUS =====================
+
+def test_scheine_liefert_ausgabedatum_mit_zeitzone(client):
+    create_schein(client, '8001')
+    s = client.get('/scheine').get_json()[0]
+    assert s['ausgabedatum'].endswith('+00:00')
+    assert s['rueckgabedatum'] is None
+
+
+def test_dauer_einstellungen_speichern(client):
+    login(client)
+    html = client.get('/einstellungen').get_data(as_text=True)
+    assert 'name="dauer_markieren_ab" class="form-control" value="12"' in html
+    client.post('/einstellungen', data={'anzeige_form': '1', 'dauer_markieren_ab': '8'})
+    with app_module.app.app_context():
+        assert app_module.get_dauer_anzeigen() is False   # Haken nicht gesetzt = aus
+        assert app_module.get_dauer_markieren_ab() == 8
+    client.post('/einstellungen', data={'anzeige_form': '1', 'dauer_anzeigen': '1', 'dauer_markieren_ab': '0'})
+    with app_module.app.app_context():
+        assert app_module.get_dauer_anzeigen() is True
+        assert app_module.get_dauer_markieren_ab() == 0
+    assert 'höchstens' in client.post('/einstellungen', data={'anzeige_form': '1', 'dauer_markieren_ab': '99999'}).get_data(as_text=True)
+
+
+def test_dauer_config_auf_der_startseite(client):
+    html = client.get('/').get_data(as_text=True)
+    assert 'window.aeDauer = {"abStunden": 12, "an": true}' in html
+
+
+def test_uhr_warnung_wenn_uhr_zurueckspringt(client):
+    create_schein(client, '8002')
+    assert 'Uhrzeit prüfen' not in client.get('/').get_data(as_text=True)
+    with app_module.app.app_context():
+        s = app_module.Arbeitsschein.query.first()
+        s.ausgabedatum = app_module.utc_jetzt() + app_module.timedelta(days=2)
+        app_module.db.session.commit()
+    assert 'Uhrzeit prüfen' in client.get('/').get_data(as_text=True)
+
+
+def test_backup_status_in_einstellungen(client, clean_backups, monkeypatch, tmp_path):
+    monkeypatch.setattr(app_module, 'BACKUP_DIR', str(tmp_path / 'fehlt'))
+    login(client)
+    html = client.get('/einstellungen').get_data(as_text=True)
+    assert 'Backup-SSD ist nicht erreichbar' in html
+    ssd = tmp_path / 'ssd'
+    ssd.mkdir()
+    monkeypatch.setattr(app_module, 'BACKUP_DIR', str(ssd))
+    with app_module.app.app_context():
+        app_module.backup_database()
+        status = app_module.backup_status()
+    assert status['lokal'] and status['extern']
+    assert not [w for w in status['warnungen'] if 'Backup' in w]
