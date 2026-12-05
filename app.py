@@ -1060,7 +1060,7 @@ def copy_pdf_to_backup_dir(filepath):
         app.logger.warning('PDF nicht auf SSD kopiert: %s nicht erreichbar', BACKUP_DIR)
         return
     try:
-        shutil.copy2(filepath, os.path.join(BACKUP_DIR, os.path.basename(filepath)))
+        auf_ssd_kopieren(filepath, os.path.join(BACKUP_DIR, os.path.basename(filepath)))
         cleanup_old_pdfs(BACKUP_DIR)
     except OSError:
         app.logger.exception('PDF konnte nicht auf die SSD kopiert werden')
@@ -1077,6 +1077,21 @@ def get_db_path():
     uri = app.config['SQLALCHEMY_DATABASE_URI']
     prefix = 'sqlite:///'
     return uri[len(prefix):] if uri.startswith(prefix) else None
+
+def auf_ssd_kopieren(quelle, ziel):
+    """Kopiert auf die Backup-SSD. Zeitstempel und Rechte werden mitgenommen,
+    wenn das Dateisystem es erlaubt: exFAT (für Windows lesbar) kennt keine
+    Linux-Rechte und lehnt chmod ab, das darf das Backup nicht verhindern."""
+    shutil.copyfile(quelle, ziel)
+    try:
+        shutil.copystat(quelle, ziel)
+    except OSError:
+        try:
+            st = os.stat(quelle)
+            os.utime(ziel, (st.st_atime, st.st_mtime))
+        except OSError:
+            pass
+
 
 def cleanup_old_backups(directory):
     cleanup_old_files(directory, 'scheine_', '.db')
@@ -1227,7 +1242,7 @@ def backup_database():
     if BACKUP_DIR:
         if os.path.isdir(BACKUP_DIR):
             try:
-                shutil.copy2(local_path, os.path.join(BACKUP_DIR, filename))
+                auf_ssd_kopieren(local_path, os.path.join(BACKUP_DIR, filename))
                 cleanup_old_backups(BACKUP_DIR)
                 external_ok = True
             except OSError as e:

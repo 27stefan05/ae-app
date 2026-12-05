@@ -959,3 +959,16 @@ def test_keine_doppelten_style_attribute():
     root = pathlib.Path(app_module.__file__).parent
     for f in list((root / 'templates').glob('*.html')) + list((root / 'static').glob('*.js')):
         assert not re.search(r'style="[^"]*"[^>]*style="', f.read_text(encoding='utf-8')), f.name
+
+
+def test_ssd_kopie_klappt_ohne_chmod(tmp_path, monkeypatch):
+    # exFAT: chmod schlägt fehl, Kopie und Zeitstempel sollen trotzdem klappen.
+    quelle = tmp_path / 'a.db'; quelle.write_text('x')
+    os.utime(quelle, (1_700_000_000, 1_700_000_000))
+    def kein_chmod(*a, **k):
+        raise PermissionError('Operation not permitted')
+    monkeypatch.setattr(app_module.shutil, 'copystat', kein_chmod)
+    ziel = tmp_path / 'b.db'
+    app_module.auf_ssd_kopieren(str(quelle), str(ziel))
+    assert ziel.read_text() == 'x'
+    assert int(os.path.getmtime(ziel)) == 1_700_000_000
