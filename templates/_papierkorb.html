@@ -3,7 +3,7 @@
     <!-- Papierkorb: gelöschte Scheine der letzten Tage -->
     <div class="card mb-4">
         <div class="card-header bg-light d-flex justify-content-between align-items-center">
-            <h6 class="mb-0"><i class="bi bi-trash3 me-2" aria-hidden="true"></i>Papierkorb</h6>
+            <h6 class="mb-0"><span class="ae-ico me-2" style="--icon: url(/static/muell.svg)" aria-hidden="true"></span>Papierkorb</h6>
             <span class="text-body-secondary small">gelöschte Scheine der letzten {{ papierkorb_tage }} Tage</span>
         </div>
         <div class="list-group list-group-flush" id="papierkorbListe">
@@ -17,7 +17,7 @@
                     </div>
                 </div>
                 <button type="button" class="btn btn-outline-success flex-shrink-0" onclick="papierkorbWiederherstellen({{ e.id }}, this)">
-                    <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i> Wiederherstellen
+                    <span class="ae-ico me-1" style="--icon: url(/static/update.svg)" aria-hidden="true"></span> Wiederherstellen
                 </button>
             </div>
             {% else %}

@@ -1,5 +1,5 @@
 {# Knopf zum Papierkorb (eigene Seite /papierkorb, ohne Passwort). #}
 <a href="/papierkorb" class="btn btn-outline-secondary btn-lg d-inline-flex align-items-center gap-2">
-    <i class="bi bi-trash3" aria-hidden="true"></i> Papierkorb
+    <span class="ae-ico" style="--icon: url(/static/muell.svg)" aria-hidden="true"></span> Papierkorb
     {% if papierkorb_anzahl %}<span class="badge rounded-pill text-bg-secondary">{{ papierkorb_anzahl }}</span>{% endif %}
 </a>

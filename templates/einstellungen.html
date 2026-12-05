@@ -184,7 +184,7 @@
                     <!-- Zustand der Backups: ohne Netz merkt es sonst niemand -->
                     <div class="small mt-3">
                         {% for w in backup.warnungen %}
-                        <div class="text-danger fw-semibold"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>{{ w }}</div>
+                        <div class="text-danger fw-semibold"><span class="ae-ico me-1" style="--icon: url(/static/warnung.svg)" aria-hidden="true"></span>{{ w }}</div>
                         {% endfor %}
                         <div class="text-body-secondary mt-1">
                             Letztes Backup:
@@ -238,7 +238,7 @@
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
             <div class="modal-header">
-                <span class="dlg-icon dlg-primary" aria-hidden="true"><i class="bi bi-pencil"></i></span>
+                <span class="dlg-icon dlg-primary" aria-hidden="true"><span class="ae-ico" style="--icon: url(/static/stift.svg)"></span></span>
                 <h5 class="modal-title" id="entryEditTitle">Umbenennen</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Schließen"></button>
             </div>
@@ -260,7 +260,7 @@
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
             <div class="modal-header">
-                <span class="dlg-icon dlg-danger" aria-hidden="true"><i class="bi bi-trash3"></i></span>
+                <span class="dlg-icon dlg-danger" aria-hidden="true"><span class="ae-ico" style="--icon: url(/static/muell.svg)"></span></span>
                 <h5 class="modal-title" id="entryDeleteTitle">Löschen?</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Schließen"></button>
             </div>

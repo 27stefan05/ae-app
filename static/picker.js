@@ -74,7 +74,7 @@
         }
         var exact = current.options.some(function (name) { return norm(name) === query; });
         if (raw && !exact) {
-            html += row(raw, '<i class="bi bi-plus-lg me-2" aria-hidden="true"></i>' +
+            html += row(raw, '<span class="ae-ico me-2" style="--icon: url(/static/plus.svg)" aria-hidden="true"></span>' +
                 '„' + escapeHtml(raw) + '“ ' + escapeHtml(current.newLabel), 'picker-new');
         }
         if (!html) {

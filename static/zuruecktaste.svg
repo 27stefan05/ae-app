@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Rücktaste (Pfeilform mit x) für die Bildschirmtastatur, im Stil der
+     Uniper-Symbole: 283,46er Raster, Linienstärke 14,5, runde Enden. -->
+<svg id="backspace" xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 283.4645669 283.4645669">
+  <g fill="none" stroke="#0476d9" stroke-width="14.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M95.5,54.5 H232.5 C252.5,54.5 268.5,70.5 268.5,90.5 V193 C268.5,213 252.5,229 232.5,229 H95.5 C88,229 81,225.8 76,220.2 L19.5,156.4 C12.3,148.3 12.3,135.2 19.5,127.1 L76,63.3 C81,57.7 88,54.5 95.5,54.5 Z"/>
+    <path d="M140.5,104.5 L210.5,179"/>
+    <path d="M210.5,104.5 L140.5,179"/>
+  </g>
+</svg>
