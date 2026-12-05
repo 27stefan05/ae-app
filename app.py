@@ -789,7 +789,6 @@ def einstellungen():
                            papierkorb_anzahl=papierkorb_anzahl(),
                            papierkorb_tage=PAPIERKORB_TAGE,
                            backup=backup_status(),
-                           version=version_info(),
                            dauer_anzeigen=get_dauer_anzeigen(),
                            dauer_stufen=get_dauer_stufen(),
                            error=import_error)
@@ -892,8 +891,8 @@ def login():
             session['last_activity'] = datetime.now(timezone.utc).isoformat()
             return redirect('/einstellungen')
         return render_template('login.html', error="Falsches Passwort",
-                               papierkorb_anzahl=papierkorb_anzahl())
-    return render_template('login.html', papierkorb_anzahl=papierkorb_anzahl())
+                               papierkorb_anzahl=papierkorb_anzahl(), version=version_info())
+    return render_template('login.html', papierkorb_anzahl=papierkorb_anzahl(), version=version_info())
 
 @app.route('/logout')
 def logout():

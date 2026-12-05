@@ -943,8 +943,8 @@ def test_version_in_einstellungen(client):
     app_module._version_cache = None
     info = app_module.version_info()
     assert set(info) == {'version', 'commit', 'stand', 'aktualisiert'}
-    login(client)
-    html = client.get('/einstellungen').get_data(as_text=True)
+    # Auf der Anmeldeseite, ohne Passwort.
+    html = client.get('/login').get_data(as_text=True)
     assert 'Erstellt mit KI' in html and '/static/ki.svg' in html
     if info['version']:
         assert f"Version {info['version']}" in html
