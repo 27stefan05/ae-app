@@ -66,8 +66,14 @@ sudo bash deploy/backup-ssd.sh
 ```
 
 - Zeigt alle Platten außer der Systemplatte, fragt nach und formatiert erst
-  nach Eingabe von `JA` (ext4, Name `aebackup`). Trägt die SSD den Namen
-  schon, wird nichts formatiert (Skript kann erneut laufen).
+  nach Eingabe von `JA`: **exFAT**, Name `AEBACKUP`, Partitionstyp
+  „Microsoft basic data“. Die SSD lässt sich damit an jedem Windows-PC ohne
+  Zusatzsoftware lesen. Trägt die SSD den Namen schon, wird nichts
+  formatiert (Skript kann erneut laufen).
+- exFAT kennt keine Linux-Rechte: Die SSD wird mit `uid`/`gid` des Kiosk-
+  Benutzers und `fmask=0177,dmask=0077` eingebunden, nur `kwin` kann lesen
+  und schreiben. **Am Windows-PC kann dagegen jeder alles lesen**: SSD
+  sicher verwahren (ISMS).
 - Bindet sie per fstab unter `/mnt/ae-backup` ein, mit `nofail`: Fehlt die
   SSD, startet der Kiosk trotzdem.
 - `BACKUP_DIR=/mnt/ae-backup/ae-app` in `.env`. Ist die SSD nicht

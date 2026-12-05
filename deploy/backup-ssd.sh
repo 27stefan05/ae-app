@@ -5,8 +5,9 @@
 #
 # Ablauf:
 #   1. Sucht Datenträger, die NICHT die Systemplatte sind, und lässt einen wählen.
-#   2. Formatiert ihn (ext4, Name "aebackup") - nur nach Eingabe von JA.
-#      Trägt die SSD schon den Namen "aebackup", wird nichts formatiert.
+#   2. Formatiert ihn mit exFAT (unter Windows ohne Zusatzsoftware lesbar),
+#      Name "AEBACKUP" - nur nach Eingabe von JA. Trägt die SSD schon den
+#      Namen "AEBACKUP", wird nichts formatiert.
 #   3. Bindet sie dauerhaft unter /mnt/ae-backup ein (fstab, "nofail": fehlt die
 #      SSD einmal, startet der Kiosk trotzdem).
 #   4. Legt /mnt/ae-backup/ae-app für den Kiosk-Benutzer an und trägt es als
@@ -19,13 +20,22 @@ set -euo pipefail
 
 APP_DIR="/opt/ae-app"
 KIOSK_USER="kwin"
-LABEL="aebackup"
+LABEL="AEBACKUP"   # exFAT: höchstens 11 Zeichen
 MOUNT="/mnt/ae-backup"
 ZIEL="$MOUNT/ae-app"
 
 if [ "$(id -u)" -ne 0 ]; then
     echo "Bitte mit sudo ausführen: sudo bash deploy/backup-ssd.sh"
     exit 1
+fi
+
+KUID="$(id -u "$KIOSK_USER")"
+KGID="$(id -g "$KIOSK_USER")"
+
+# exFAT-Werkzeuge (mkfs.exfat). Fehlen sie, mit Netz nachinstallieren.
+if ! command -v mkfs.exfat >/dev/null 2>&1; then
+    echo "==> Installiere exfatprogs ..."
+    apt-get install -y exfatprogs || { echo "Abbruch: exfatprogs fehlt (kein Netz?)."; exit 1; }
 fi
 
 # Systemplatte ermitteln (die Platte, auf der / liegt) - die wird nie angeboten.
@@ -36,6 +46,10 @@ SYS_DISK="$(lsblk -no PKNAME "$ROOT_DEV" 2>/dev/null | head -n1)"
 PART="$(blkid -L "$LABEL" 2>/dev/null || true)"
 if [ -n "$PART" ]; then
     echo "SSD mit dem Namen \"$LABEL\" gefunden ($PART), sie wird nicht formatiert."
+    if [ "$(blkid -o value -s TYPE "$PART")" != "exfat" ]; then
+        echo "Abbruch: $PART ist nicht exFAT. Bitte unter Windows oder mit diesem Skript neu formatieren."
+        exit 1
+    fi
 else
     echo "Datenträger (ohne Systemplatte $SYS_DISK):"
     echo ""
@@ -80,8 +94,9 @@ else
 
     echo "==> Formatiere $DISK ..."
     wipefs -a "$DISK" >/dev/null
-    # Eine Partition über die ganze Platte (sfdisk gehört zum Grundsystem).
-    printf 'label: gpt\n,,L\n' | sfdisk -q "$DISK"
+    # Eine Partition über die ganze Platte (sfdisk gehört zum Grundsystem),
+    # Typ "Microsoft basic data", damit Windows ihr einen Laufwerksbuchstaben gibt.
+    printf 'label: gpt\n,,EBD0A0A2-B9E5-4433-87C0-68B6B72699C7\n' | sfdisk -q "$DISK"
     partx -u "$DISK" 2>/dev/null || true   # Kernel die neue Partition melden
     udevadm settle 2>/dev/null || sleep 1
     # Erste Partition der Platte (sda1, nvme1n1p1, ...)
@@ -90,13 +105,16 @@ else
         echo "Abbruch: Partition wurde nicht gefunden."
         exit 1
     fi
-    mkfs.ext4 -q -F -L "$LABEL" "$PART"
+    mkfs.exfat -L "$LABEL" "$PART" >/dev/null
     udevadm settle 2>/dev/null || sleep 1
 fi
 
 echo "==> Dauerhaft einbinden unter $MOUNT ..."
 mkdir -p "$MOUNT"
-FSTAB_ZEILE="LABEL=$LABEL $MOUNT ext4 defaults,nofail,x-systemd.device-timeout=10s 0 2"
+# exFAT kennt keine Linux-Rechte: Alles gehört dem Kiosk-Benutzer, nur er darf
+# lesen und schreiben (Dateien 0600, Ordner 0700). nofail: Fehlt die SSD,
+# startet der Kiosk trotzdem.
+FSTAB_ZEILE="LABEL=$LABEL $MOUNT exfat defaults,nofail,x-systemd.device-timeout=10s,uid=$KUID,gid=$KGID,fmask=0177,dmask=0077 0 0"
 # Alten Eintrag für $MOUNT entfernen (falls das Skript schon einmal lief), dann neu.
 sed -i "\#[[:space:]]$MOUNT[[:space:]]#d" /etc/fstab
 echo "$FSTAB_ZEILE" >> /etc/fstab
@@ -105,8 +123,9 @@ mountpoint -q "$MOUNT" || mount "$MOUNT"
 
 echo "==> Backup-Ordner für $KIOSK_USER ..."
 mkdir -p "$ZIEL"
-chown "$KIOSK_USER:$KIOSK_USER" "$ZIEL"
-chmod 700 "$ZIEL"
+# Auf exFAT regeln das die Einbinde-Optionen, chown/chmod sind nur zur Sicherheit.
+chown "$KIOSK_USER:$KIOSK_USER" "$ZIEL" 2>/dev/null || true
+chmod 700 "$ZIEL" 2>/dev/null || true
 
 echo "==> BACKUP_DIR in $APP_DIR/.env eintragen ..."
 ENV="$APP_DIR/.env"
