@@ -41,9 +41,16 @@
         margin: 0;
     }
 
-    /* Status-Fenster: Löschen/Bearbeiten oben, Abbrechen/Bestätigen unten. */
+    /* Status-Fenster: Hauptaktion (Unterbrechen / In Arbeit) groß ganz oben,
+       darunter Löschen, Bearbeiten, Abbrechen nebeneinander. */
     #statusModal .modal-footer { flex-wrap: wrap; }
-    #statusModal .modal-footer .btn { flex: 1 1 calc(50% - 6px); }
+    #statusModal .modal-footer .btn { flex: 1 1 0; }
+    #statusModal #confirmStatus {
+        order: -1;
+        flex-basis: 100%;
+        min-height: 68px;
+        font-size: 1.35rem;
+    }
 
     /* Suchleiste und Ueberschrift bleiben unter Kopfzeile und Tabs stehen. */
     .ae-sticky {
