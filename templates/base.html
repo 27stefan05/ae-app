@@ -356,6 +356,12 @@
             font-weight: bold;
         }
 
+        /* Knoepfe eingeklappt. Auf: Karte antippen oder suchen (Startseite, Uebersicht). */
+        .ae-card { cursor: pointer; }
+        .ae-card:not(.open) .ae-actions { display: none !important; }
+        .ae-chevron { transition: transform .15s ease; }
+        .ae-card.open .ae-chevron { transform: rotate(180deg); }
+
         /* === Dialogfenster ===
            Runde Karte mit Symbol oben links, grosse Knoepfe in voller Breite
            (Touch). Gilt fuer alle Fenster der App. */
