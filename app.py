@@ -336,6 +336,9 @@ def edit_draft(schein, source):
         'draft_personen': picked('personen', schein.personen),
         'draft_telefon': picked('telefonnummer', schein.telefonnummer or ''),
         'draft_bemerkung': picked('bemerkung', schein.bemerkung or ''),
+        # Haken "eingezogen": nach einem Fehler so, wie er abgeschickt wurde.
+        'draft_eingezogen': (bool(source.get('eingezogen')) if source is not None and 'eingezogen_form' in source
+                             else schein.status == 'eingezogen'),
     }
 
 DOUBLE_SUBMIT_SECONDS = 15
@@ -508,6 +511,20 @@ def edit(id):
             schein.vorgang = vorgang
             for key, value in texts.items():
                 setattr(schein, key, value)
+            # Haken "Schein ist eingezogen": Schein liegt woanders, die Mappe
+            # bleibt reserviert. Haken raus: wieder im Umlauf, er kommt zurück
+            # in seine Mappe (unterbrochen), ein Scan setzt ihn dann in Arbeit.
+            wechsel = None
+            if 'eingezogen_form' in data:
+                soll_eingezogen = bool(data.get('eingezogen'))
+                if soll_eingezogen and schein.status != 'eingezogen':
+                    schein.status = 'eingezogen'
+                    schein.rueckgabedatum = datetime.now(timezone.utc)
+                    wechsel = 'eingezogen'
+                elif not soll_eingezogen and schein.status == 'eingezogen':
+                    schein.status = 'zurueckgegeben'
+                    schein.rueckgabedatum = datetime.now(timezone.utc)
+                    wechsel = 'zurueck'
 
         try:
             db.session.commit()
@@ -515,7 +532,8 @@ def edit(id):
             db.session.rollback()
             return render_error("Diese AE-Nummer mit diesem Vorgang existiert bereits!")
 
-        return redirect('/')
+        # Startseite zeigt dann, was mit dem Schein in der Mappe passieren muss.
+        return redirect(f'/?{wechsel}={schein.id}' if wechsel else '/')
 
     orte = Ort.query.order_by(func.lower(Ort.name).asc()).all()
     firmen = Firma.query.order_by(func.lower(Firma.name).asc()).all()

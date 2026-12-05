@@ -97,6 +97,19 @@
                     <label class="form-label">Bemerkung</label>
                     <textarea name="bemerkung" class="form-control" rows="4" maxlength="500">{{ draft_bemerkung }}</textarea>
                 </div>
+
+                <!-- Eingezogen: Schein liegt woanders, Mappe bleibt reserviert -->
+                <input type="hidden" name="eingezogen_form" value="1">
+                <div class="border rounded-3 p-3 {% if draft_eingezogen %}border-danger{% endif %}">
+                    <div class="form-check form-switch fs-5 mb-1">
+                        <input class="form-check-input" type="checkbox" role="switch" id="eingezogen" name="eingezogen" value="1" {% if draft_eingezogen %}checked{% endif %}>
+                        <label class="form-check-label fw-semibold" for="eingezogen">Schein ist eingezogen</label>
+                    </div>
+                    <div class="small text-body-secondary">
+                        Der Schein wird aus der Mappe genommen und woanders verwahrt. Mappe {{ schein.fach }} bleibt für ihn reserviert.
+                        Haken raus bringt ihn wieder in Umlauf: Er kommt zurück in seine Mappe.
+                    </div>
+                </div>
             </div>
         </div>
 

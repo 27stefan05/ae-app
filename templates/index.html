@@ -41,6 +41,10 @@
         margin: 0;
     }
 
+    /* Status-Fenster: Löschen/Bearbeiten oben, Abbrechen/Bestätigen unten. */
+    #statusModal .modal-footer { flex-wrap: wrap; }
+    #statusModal .modal-footer .btn { flex: 1 1 calc(50% - 6px); }
+
     /* Suchleiste und Ueberschrift bleiben unter Kopfzeile und Tabs stehen. */
     .ae-sticky {
         position: sticky;
@@ -116,6 +120,9 @@
                 <button type="button" id="statusDelete" class="btn btn-outline-danger">
                     <i class="bi bi-trash3 me-1" aria-hidden="true"></i> Löschen
                 </button>
+                <button type="button" id="statusEdit" class="btn btn-outline-primary">
+                    <i class="bi bi-pencil me-1" aria-hidden="true"></i> Bearbeiten
+                </button>
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Abbrechen</button>
                 <button type="button" id="confirmStatus" class="btn btn-primary">Bestätigen</button>
             </div>
@@ -135,6 +142,26 @@
             <div class="modal-body text-center" id="mappeModalBody"></div>
             <div class="modal-footer">
                 <button type="button" id="mappeOk" class="btn btn-primary btn-lg w-100" data-bs-dismiss="modal">OK</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Gescannter Schein ist eingezogen -->
+<div class="modal" id="eingezogenModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <span class="dlg-icon dlg-danger" aria-hidden="true"><i class="bi bi-archive"></i></span>
+                <h5 class="modal-title">Schein ist eingezogen</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Schließen"></button>
+            </div>
+            <div class="modal-body text-center" id="eingezogenBody"></div>
+            <div class="modal-footer">
+                <button type="button" id="eingezogenEdit" class="btn btn-outline-primary">
+                    <i class="bi bi-pencil me-1" aria-hidden="true"></i> Bearbeiten
+                </button>
+                <button type="button" class="btn btn-primary" data-bs-dismiss="modal">OK</button>
             </div>
         </div>
     </div>
@@ -228,20 +255,15 @@ function statusEtikett(s) {
 }
 
 function buttonsHtml(s) {
+    // Eingezogen: nur Bearbeiten (Haken "eingezogen") und Löschen.
     return `
-        ${isActive(s)
+        ${s.status === 'eingezogen' ? '' : isActive(s)
             ? `<button data-action="status" data-newstatus="zurueckgegeben" class="btn btn-sm btn-outline-warning">
                 <span class="btn-icon" style="--icon: url(/static/pause.svg)" aria-hidden="true"></span> Unterbrechung
                </button>`
             : `<button data-action="status" data-newstatus="in arbeit" class="btn btn-sm btn-outline-success">
                 <span class="btn-icon" style="--icon: url(/static/helm.svg)" aria-hidden="true"></span> In Arbeit
                </button>`
-        }
-        ${s.status !== 'eingezogen'
-            ? `<button data-action="status" data-newstatus="eingezogen" class="btn btn-sm btn-outline-secondary">
-                <i class="bi bi-archive me-1" aria-hidden="true"></i> Einziehen
-               </button>`
-            : ''
         }
         <button data-action="edit" class="btn btn-sm btn-outline-primary">
             <span class="btn-icon" style="--icon: url(/static/stift.svg)" aria-hidden="true"></span> Bearbeiten
@@ -394,7 +416,11 @@ function handleAeNummerKeydown(event) {
     if (ae && exakt.length === 1) {
         const s = exakt[0];
         event.stopPropagation();
-        showStatusModal(s.id, isActive(s) ? 'zurueckgegeben' : 'in arbeit', s.ae_nummer, s.vorgang, s.fach);
+        if (s.status === 'eingezogen') {
+            showEingezogenModal(s);
+        } else {
+            showStatusModal(s.id, isActive(s) ? 'zurueckgegeben' : 'in arbeit', s.ae_nummer, s.vorgang, s.fach);
+        }
         return;
     }
 
@@ -415,14 +441,11 @@ const STATUS_AKTIONEN = {
     'zurueckgegeben': { titel: 'Unterbrechung', knopf: 'Unterbrechen', farbe: 'dlg-warning', symbol: 'bi-pause-fill',
                         frage: 'Status auf <strong>Unterbrechung</strong> setzen?' },
     'in arbeit':      { titel: 'In Arbeit nehmen', knopf: 'In Arbeit', farbe: 'dlg-success', symbol: 'bi-tools',
-                        frage: 'Status auf <strong>In Arbeit</strong> setzen?' },
-    'eingezogen':     { titel: 'Schein einziehen', knopf: 'Einziehen', farbe: 'dlg-danger', symbol: 'bi-archive',
-                        frage: 'Schein <strong>einziehen</strong>? Er wird aus der Mappe genommen und woanders verwahrt. Die Mappe bleibt für ihn reserviert.' }
+                        frage: 'Status auf <strong>In Arbeit</strong> setzen?' }
 };
 
 function showStatusModal(id, newStatus, aeNummer, vorgang, fach) {
     const aktion = STATUS_AKTIONEN[newStatus];
-    const vorher = (allScheine.find(s => s.id === id) || {}).status;
     // Rest einer früheren, abgebrochenen Statusänderung verwerfen.
     window.aeShowMappeAfterClose = null;
     window.aeShowDeleteAfterClose = null;
@@ -440,6 +463,11 @@ function showStatusModal(id, newStatus, aeNummer, vorgang, fach) {
 
     const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('statusModal'));
     modal.show();
+
+    // Bearbeiten direkt von hier (z. B. Haken "eingezogen" setzen).
+    document.getElementById('statusEdit').onclick = function() {
+        location.href = `/edit/${id}`;
+    };
 
     // Löschen direkt von hier: Status-Fenster schließen, dann Löschen-Fenster.
     document.getElementById('statusDelete').onclick = function() {
@@ -461,12 +489,7 @@ function showStatusModal(id, newStatus, aeNummer, vorgang, fach) {
                 vorgang: vorgang,
                 fach: fach,
                 // In Arbeit: Schein wird aus der Mappe geholt. Unterbrechung: kommt zurück hinein.
-                // Einziehen: aus der Mappe nehmen, Mappe bleibt reserviert.
-                text: newStatus === 'eingezogen' ? 'Schein herausnehmen aus'
-                    : newStatus === 'zurueckgegeben' ? 'Der Schein gehört in'
-                    : vorher === 'eingezogen' ? 'Der Schein war eingezogen. Seine Mappe ist'
-                    : 'Der Schein ist in',
-                hinweis: newStatus === 'eingezogen' ? 'Die Mappe bleibt für den Schein reserviert.' : ''
+                text: newStatus === 'zurueckgegeben' ? 'Der Schein gehört in' : 'Der Schein ist in'
             };
             // Wurde das Fenster schon geschlossen, während die Anfrage lief,
             // die Mappe direkt zeigen statt sie für später liegen zu lassen.
@@ -484,6 +507,24 @@ function showStatusModal(id, newStatus, aeNummer, vorgang, fach) {
             btn.disabled = false;
         });
     };
+}
+
+// Scan eines eingezogenen Scheins: nur Hinweis, mit Weg zum Bearbeiten
+// (dort den Haken "eingezogen" rausnehmen, um ihn wieder in Umlauf zu bringen).
+function showEingezogenModal(s) {
+    document.getElementById('eingezogenBody').innerHTML = `
+        <div class="dlg-ae">AE ${escapeHtml(s.ae_nummer)}</div>
+        <div class="dlg-chips"><span>Vorgang ${escapeHtml(s.vorgang)}</span><span>Mappe ${escapeHtml(s.fach)}</span></div>
+        <p class="dlg-question">Dieser Schein ist <strong>eingezogen</strong> und liegt nicht in der Mappe.</p>
+        <p class="text-body-secondary mb-0">Mappe ${escapeHtml(s.fach)} bleibt für ihn reserviert. Zum Zurückholen unter
+            „Bearbeiten“ den Haken „Schein ist eingezogen“ entfernen.</p>
+    `;
+    document.getElementById('eingezogenEdit').onclick = function() {
+        location.href = `/edit/${s.id}`;
+    };
+    document.getElementById('ae_nummer').value = '';
+    filterListe();
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('eingezogenModal')).show();
 }
 
 function showMappeModal(info) {
@@ -579,13 +620,26 @@ function limitInput(input) {
 window.onload = function() {
     // Nach "Neuer Schein" kommt /?neu=<id>: dann die Mappe anzeigen.
     // Parameter gleich entfernen, damit Neuladen das Fenster nicht erneut zeigt.
-    const neuId = parseInt(new URLSearchParams(location.search).get('neu'), 10);
-    if (neuId) history.replaceState(null, '', '/');
+    // Nach dem Bearbeiten: /?eingezogen=<id> bzw. /?zurueck=<id> (Haken
+    // "eingezogen" gesetzt bzw. entfernt): zeigen, was mit der Mappe passiert.
+    const params = new URLSearchParams(location.search);
+    const neuId = parseInt(params.get('neu'), 10);
+    const eingezogenId = parseInt(params.get('eingezogen'), 10);
+    const zurueckId = parseInt(params.get('zurueck'), 10);
+    if (neuId || eingezogenId || zurueckId) history.replaceState(null, '', '/');
 
     loadAllScheine().then(() => {
-        const schein = neuId ? allScheine.find(s => s.id === neuId) : null;
+        const finde = id => id ? allScheine.find(s => s.id === id) : null;
+        let schein = finde(neuId);
         if (schein) {
             showMappeModal({ aeNummer: schein.ae_nummer, vorgang: schein.vorgang, fach: schein.fach });
+        } else if ((schein = finde(eingezogenId))) {
+            showMappeModal({ aeNummer: schein.ae_nummer, vorgang: schein.vorgang, fach: schein.fach,
+                             text: 'Eingezogen. Schein herausnehmen aus',
+                             hinweis: 'Die Mappe bleibt für den Schein reserviert.' });
+        } else if ((schein = finde(zurueckId))) {
+            showMappeModal({ aeNummer: schein.ae_nummer, vorgang: schein.vorgang, fach: schein.fach,
+                             text: 'Wieder in Umlauf. Der Schein gehört zurück in' });
         }
     });
     document.getElementById('ae_nummer').focus();
@@ -597,7 +651,7 @@ document.getElementById('ae_nummer').addEventListener('blur', function() {
     setTimeout(refocusAeNummerField, 50);
 });
 
-['ausgebenModal', 'deleteModal', 'mappeModal'].forEach(function(modalId) {
+['ausgebenModal', 'deleteModal', 'mappeModal', 'eingezogenModal'].forEach(function(modalId) {
     document.getElementById(modalId).addEventListener('hidden.bs.modal', refocusAeNummerField);
 });
 document.getElementById('statusModal').addEventListener('hidden.bs.modal', function() {

@@ -903,3 +903,35 @@ def test_eingezogen_behaelt_mappe_und_kommt_wieder_in_arbeit(client):
     assert client.put(f"/status/{s['id']}", json={'status': 'in arbeit'}).status_code == 200
     wieder = [x for x in client.get('/scheine').get_json() if x['id'] == s['id']][0]
     assert wieder['status'] == 'in arbeit' and wieder['rueckgabedatum'] is None
+
+
+def test_bearbeiten_haken_eingezogen(client):
+    create_schein(client, '8301', firma='Alt GmbH')
+    s = client.get('/scheine').get_json()[0]
+    form = {'personen': '1', 'vorgang': '10', 'firma': 'Alt GmbH', 'eingezogen_form': '1'}
+    assert 'Schein ist eingezogen' in client.get(f"/edit/{s['id']}").get_data(as_text=True)
+
+    resp = client.post(f"/edit/{s['id']}", data=dict(form, eingezogen='1'))
+    assert resp.status_code == 302 and resp.headers['Location'].endswith(f"/?eingezogen={s['id']}")
+    x = client.get('/scheine').get_json()[0]
+    assert x['status'] == 'eingezogen' and x['fach'] == s['fach']
+    assert 'checked' in client.get(f"/edit/{s['id']}").get_data(as_text=True).split('id="eingezogen"')[1][:80]
+
+    # Nochmal speichern mit Haken: keine Änderung, normale Rückkehr.
+    resp = client.post(f"/edit/{s['id']}", data=dict(form, eingezogen='1'))
+    assert resp.headers['Location'].endswith('/')
+
+    # Haken raus: wieder im Umlauf, zurück in die Mappe (unterbrochen).
+    resp = client.post(f"/edit/{s['id']}", data=form)
+    assert resp.headers['Location'].endswith(f"/?zurueck={s['id']}")
+    x = client.get('/scheine').get_json()[0]
+    assert x['status'] == 'zurueckgegeben' and x['fach'] == s['fach']
+
+
+def test_bearbeiten_ohne_haken_feld_laesst_status(client):
+    create_schein(client, '8302')
+    s = client.get('/scheine').get_json()[0]
+    client.put(f"/status/{s['id']}", json={'status': 'eingezogen'})
+    # Formular ohne eingezogen_form (z. B. alte Seite im Browser): Status bleibt.
+    client.post(f"/edit/{s['id']}", data={'personen': '2', 'vorgang': '10'})
+    assert client.get('/scheine').get_json()[0]['status'] == 'eingezogen'
