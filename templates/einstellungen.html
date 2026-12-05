@@ -62,14 +62,16 @@
                     <input class="form-check-input" type="checkbox" role="switch" id="dauerAnzeigen" name="dauer_anzeigen" value="1" {% if dauer_anzeigen %}checked{% endif %}>
                     <label class="form-check-label" for="dauerAnzeigen">„seit …“ anzeigen</label>
                 </div>
-                <div class="input-group" style="max-width: 360px;">
-                    <span class="input-group-text">gelb markieren ab</span>
-                    <input type="number" name="dauer_markieren_ab" class="form-control" value="{{ dauer_markieren_ab }}" min="0" max="720" inputmode="numeric">
+                {% for name, farbe, text in [('gelb', '#facc15', '#1c1404'), ('orange', '#f97316', '#fff'), ('rot', '#dc2626', '#fff')] %}
+                <div class="input-group" style="max-width: 250px;">
+                    <span class="input-group-text fw-bold" style="background: {{ farbe }}; color: {{ text }}; border-color: {{ farbe }};">{{ name }} ab</span>
+                    <input type="number" name="dauer_{{ name }}_ab" class="form-control" value="{{ dauer_stufen[name] }}" min="0" max="720" inputmode="numeric">
                     <span class="input-group-text">Std.</span>
                 </div>
+                {% endfor %}
                 <button type="submit" class="btn btn-primary">Speichern</button>
             </form>
-            <small class="text-muted">0 Stunden = nie markieren. Markiert werden nur ausgegebene Scheine, keine unterbrochenen.</small>
+            <small class="text-muted">Darunter normal. 0 Stunden = Stufe aus. Markiert werden nur ausgegebene Scheine, keine unterbrochenen oder eingezogenen.</small>
         </div>
     </div>
 

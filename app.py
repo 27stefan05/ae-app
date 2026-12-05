@@ -184,8 +184,13 @@ def get_dauer_anzeigen():
     return get_int_setting('dauer_anzeigen', 1, 0, 1) == 1
 
 
-def get_dauer_markieren_ab():
-    return get_int_setting('dauer_markieren_ab', 12, 0, MAX_DAUER_STUNDEN)
+# Farbstufen für "seit ...": ab so vielen Stunden gelb, orange, rot (0 = Stufe aus).
+DAUER_STUFEN = (('gelb', 6), ('orange', 10), ('rot', 24))
+
+
+def get_dauer_stufen():
+    return {name: get_int_setting(f'dauer_{name}_ab', standard, 0, MAX_DAUER_STUNDEN)
+            for name, standard in DAUER_STUFEN}
 
 
 def als_utc_iso(wert):
@@ -225,11 +230,11 @@ def uhr_warnung():
 def inject_theme_coords():
     try:
         warnung = uhr_warnung()
-        dauer = {'an': get_dauer_anzeigen(), 'abStunden': get_dauer_markieren_ab()}
+        dauer = dict(get_dauer_stufen(), an=get_dauer_anzeigen())
     except Exception:
         # Anzeige-Extras dürfen keine Seite kaputt machen.
         app.logger.exception('Uhr-/Dauer-Info nicht verfügbar')
-        warnung, dauer = None, {'an': False, 'abStunden': 0}
+        warnung, dauer = None, {'an': False, 'gelb': 0, 'orange': 0, 'rot': 0}
     return {'theme_lat': THEME_LAT, 'theme_lon': THEME_LON,
             'uhr_warnung': warnung, 'dauer_config': dauer}
 
@@ -724,9 +729,12 @@ def einstellungen():
 
         if 'anzeige_form' in data:
             try:
-                ab = parse_int(data.get('dauer_markieren_ab') or 0, 'Markieren ab', minimum=0, maximum=MAX_DAUER_STUNDEN)
+                stufen = {name: parse_int(data.get(f'dauer_{name}_ab') or 0, f'{name.capitalize()} ab',
+                                          minimum=0, maximum=MAX_DAUER_STUNDEN)
+                          for name, _ in DAUER_STUFEN}
                 upsert_setting('dauer_anzeigen', '1' if data.get('dauer_anzeigen') else '0')
-                upsert_setting('dauer_markieren_ab', str(ab))
+                for name, wert in stufen.items():
+                    upsert_setting(f'dauer_{name}_ab', str(wert))
                 db.session.commit()
             except ValueError as e:
                 import_error = str(e)
@@ -781,7 +789,7 @@ def einstellungen():
                            papierkorb_tage=PAPIERKORB_TAGE,
                            backup=backup_status(),
                            dauer_anzeigen=get_dauer_anzeigen(),
-                           dauer_markieren_ab=get_dauer_markieren_ab(),
+                           dauer_stufen=get_dauer_stufen(),
                            error=import_error)
 
 @app.route('/ort', methods=['POST'])
