@@ -937,3 +937,17 @@ def test_bearbeiten_ohne_haken_feld_laesst_status(client):
     # Formular ohne eingezogen_form (z. B. alte Seite im Browser): Status bleibt.
     client.post(f"/edit/{s['id']}", data={'personen': '2', 'vorgang': '10'})
     assert client.get('/scheine').get_json()[0]['status'] == 'eingezogen'
+
+
+def test_version_in_einstellungen(client):
+    app_module._version_cache = None
+    info = app_module.version_info()
+    assert set(info) == {'version', 'commit', 'stand', 'aktualisiert'}
+    login(client)
+    html = client.get('/einstellungen').get_data(as_text=True)
+    assert 'Erstellt mit KI' in html and '/static/ki.svg' in html
+    if info['version']:
+        assert f"Version {info['version']}" in html
+    if info['aktualisiert']:
+        assert f"letztes Update {info['aktualisiert']}" in html
+    assert 'built-in method' not in html
