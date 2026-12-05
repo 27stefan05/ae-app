@@ -40,6 +40,8 @@
         </button>
     </div>
 
+    {% include '_scroll_knoepfe.html' %}
+
 </div>
 
 <!-- Löschen Modal -->
@@ -182,9 +184,20 @@ function buttonsHtml() {
         </button>`;
 }
 
+// Knöpfe eingeklappt wie auf der Startseite: Karte antippen klappt auf/zu,
+// bei einer Suche sind alle Treffer offen. Neues Tippen klappt wieder zu.
+const openAe = new Set();
+
+function isOpen(ae) {
+    return document.getElementById('suchfeld').value.trim() !== '' || openAe.has(String(ae));
+}
+
+const chevron = '<i class="bi bi-chevron-down ae-chevron ms-2" aria-hidden="true"></i>';
+
 function renderEinzelKarte(s) {
     return `
-        <div class="list-group-item p-0 mb-2 border rounded" data-id="${s.id}">
+        <div class="list-group-item p-0 mb-2 border rounded ae-card ${isOpen(s.ae_nummer) ? 'open' : ''}"
+             data-id="${s.id}" data-ae="${escapeHtml(s.ae_nummer)}">
             <div class="px-3 py-2 d-flex justify-content-between align-items-center"
                  style="background-color:#0078DC; color:white; border-radius:6px 6px 0 0;">
                 <div>
@@ -192,10 +205,10 @@ function renderEinzelKarte(s) {
                     <span>Vorgang ${s.vorgang}</span> &nbsp;&nbsp;
                     <span>Mappe ${s.fach}</span>
                 </div>
-                ${statusBadge(s.status)}
+                <span>${statusBadge(s.status)}${chevron}</span>
             </div>
             <div class="px-3 py-2">${detailsHtml(s)}</div>
-            <div class="px-3 pb-2 d-flex justify-content-end gap-2">${buttonsHtml()}</div>
+            <div class="px-3 pb-2 d-flex justify-content-end gap-2 ae-actions">${buttonsHtml()}</div>
         </div>`;
 }
 
@@ -208,15 +221,16 @@ function renderGruppenKarte(group) {
                     <div class="fw-bold">Vorgang ${s.vorgang} <span class="ms-1">${statusBadge(s.status)}</span></div>
                     ${detailsHtml(s)}
                 </div>
-                <div class="d-flex gap-2 flex-shrink-0">${buttonsHtml()}</div>
+                <div class="d-flex gap-2 flex-shrink-0 ae-actions">${buttonsHtml()}</div>
             </div>
         </div>`).join('');
     return `
-        <div class="list-group-item p-0 mb-2 border rounded">
+        <div class="list-group-item p-0 mb-2 border rounded ae-card ${isOpen(first.ae_nummer) ? 'open' : ''}"
+             data-ae="${escapeHtml(first.ae_nummer)}">
             <div class="px-3 py-2 d-flex justify-content-between align-items-center"
                  style="background-color:#0078DC; color:white; border-radius:6px 6px 0 0;">
                 <div><strong>AE ${escapeHtml(first.ae_nummer)}</strong> &nbsp;&nbsp; <span>Mappe ${first.fach}</span></div>
-                <span>${group.length} Vorgänge</span>
+                <span>${group.length} Vorgänge${chevron}</span>
             </div>
             <div class="pb-1">${rows}</div>
         </div>`;
@@ -224,7 +238,14 @@ function renderGruppenKarte(group) {
 
 document.getElementById('scheineListe').addEventListener('click', function(e) {
     const btn = e.target.closest('[data-action]');
-    if (!btn) return;
+    if (!btn) {
+        // Antippen der Karte klappt die Knöpfe auf oder zu.
+        const card = e.target.closest('.ae-card');
+        if (!card) return;
+        const ae = card.dataset.ae;
+        if (card.classList.toggle('open')) openAe.add(ae); else openAe.delete(ae);
+        return;
+    }
     const id = btn.closest('[data-id]').dataset.id;
 
     if (btn.dataset.action === 'edit') {
@@ -255,17 +276,20 @@ document.getElementById('scheineListe').addEventListener('click', function(e) {
 
 document.getElementById('suchfeld').addEventListener('input', function() {
     currentPage = 1;
+    openAe.clear();
     renderListe();
 });
 
 document.getElementById('prevPageBtn').addEventListener('click', function() {
     currentPage--;
     renderListe();
+    window.scrollTo(0, 0);   // neue Seite von oben
 });
 
 document.getElementById('nextPageBtn').addEventListener('click', function() {
     currentPage++;
     renderListe();
+    window.scrollTo(0, 0);   // neue Seite von oben
 });
 
 document.getElementById('generatePdfBtn').addEventListener('click', function() {
