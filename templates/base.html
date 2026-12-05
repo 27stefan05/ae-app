@@ -158,7 +158,22 @@
     <link rel="stylesheet" href="/static/bootstrap-icons.css">
 
     <style>
-        :root { --primary: #0078DC; }
+        :root {
+            --primary: #0476D9;
+            /* Uniper-Styleguide: Uniper-Blue, Dark Blue 1/2 */
+            --bs-primary: #0476D9;
+            --bs-primary-rgb: 4, 118, 217;
+            --bs-link-color: #0476D9;
+            --bs-link-color-rgb: 4, 118, 217;
+            --bs-link-hover-color: #005584;
+        }
+        .btn-primary {
+            --bs-btn-bg: #0476D9; --bs-btn-border-color: #0476D9;
+            --bs-btn-hover-bg: #005584; --bs-btn-hover-border-color: #005584;
+            --bs-btn-active-bg: #00304f; --bs-btn-active-border-color: #00304f;
+            --bs-btn-disabled-bg: #0476D9; --bs-btn-disabled-border-color: #0476D9;
+            --bs-btn-focus-shadow-rgb: 4, 118, 217;
+        }
         /* Kiosk mit Touch: keine Bildlaufleiste am rechten Rand. Gescrollt
            wird mit dem Finger, auf der Startseite gibt es die Pfeile unten. */
         html { scrollbar-width: none; }
@@ -189,7 +204,7 @@
         }
         
         .top-navbar {
-            background-color: rgb(0, 120, 220);
+            background-color: #0476D9;
             color: white;
         }
         
@@ -442,7 +457,7 @@
             border-radius: 50%;
             font-size: 1.45rem;
         }
-        .dlg-primary { background: rgba(0, 120, 220, .14); color: #0078dc; }
+        .dlg-primary { background: rgba(0, 120, 220, .14); color: #0476D9; }
         .dlg-warning { background: rgba(234, 179, 8, .18);  color: #a16207; }
         .dlg-success { background: rgba(22, 163, 74, .15);  color: #15803d; }
         .dlg-danger  { background: rgba(220, 38, 38, .14);  color: #dc2626; }
@@ -499,7 +514,7 @@
             --bs-btn-disabled-bg: var(--act-bg);
             --bs-btn-disabled-border-color: var(--act-border);
         }
-        .btn-outline-primary   { --act-text: #004f99; --act-bg: #eef6ff; --act-border: #0078dc; --act-solid: #0067c0; --act-solid-text: #ffffff; }
+        .btn-outline-primary   { --act-text: #005584; --act-bg: #eef6ff; --act-border: #0476D9; --act-solid: #0476D9; --act-solid-text: #ffffff; }
         .btn-outline-secondary { --act-text: #374151; --act-bg: #f3f4f6; --act-border: #6b7280; --act-solid: #4b5563; --act-solid-text: #ffffff; }
         .btn-outline-success   { --act-text: #14532d; --act-bg: #ecfdf3; --act-border: #16a34a; --act-solid: #15803d; --act-solid-text: #ffffff; }
         .btn-outline-warning   { --act-text: #713f12; --act-bg: #fffbeb; --act-border: #ca8a04; --act-solid: #facc15; --act-solid-text: #1c1404; }
@@ -507,7 +522,7 @@
 
         /* Dark Mode: alle Buttons mit weißer Schrift, die Farbe steckt in Fläche und Rand.
            Farbige Schrift auf dunkler Fläche wirkte am Display blass. */
-        [data-bs-theme="dark"] .btn-outline-primary   { --act-text: #ffffff; --act-bg: #15304d; --act-border: #4da3ff; --act-solid: #4da3ff; --act-solid-text: #0b1520; }
+        [data-bs-theme="dark"] .btn-outline-primary   { --act-text: #ffffff; --act-bg: #00304f; --act-border: #68afe1; --act-solid: #68afe1; --act-solid-text: #00304f; }
         [data-bs-theme="dark"] .btn-outline-secondary { --act-text: #ffffff; --act-bg: #263342; --act-border: #8b9bb0; --act-solid: #8b9bb0; --act-solid-text: #0b1520; }
         [data-bs-theme="dark"] .btn-outline-success   { --act-text: #ffffff; --act-bg: #12351f; --act-border: #4ade80; --act-solid: #4ade80; --act-solid-text: #0b1520; }
         [data-bs-theme="dark"] .btn-outline-warning   { --act-text: #ffffff; --act-bg: #3a3208; --act-border: #facc15; --act-solid: #facc15; --act-solid-text: #1c1404; }
@@ -580,19 +595,19 @@
         }
         .osk-back, .osk-shift, .osk-hide { background: var(--osk-special); flex-grow: 1.4; max-width: 130px; }
         .osk-space { flex-grow: 5; max-width: none; font-size: 1.1rem; }
-        .osk-enter { flex-grow: 1.8; max-width: 170px; background: #0d6efd; border-color: #0d6efd; color: #fff; }
-        .osk-key:active, .osk-key.osk-active { background: #0d6efd; border-color: #0d6efd; color: #fff; }
+        .osk-enter { flex-grow: 1.8; max-width: 170px; background: #0476D9; border-color: #0476D9; color: #fff; }
+        .osk-key:active, .osk-key.osk-active { background: #0476D9; border-color: #0476D9; color: #fff; }
         /* Rückmeldung beim Tippen: Taste leuchtet kurz, Zeichen als Blase. */
         .osk-key { transition: background-color .12s ease, transform .08s ease; }
         .osk-key.osk-pressed {
-            background: #0d6efd; border-color: #0d6efd; color: #fff;
+            background: #0476D9; border-color: #0476D9; color: #fff;
             transform: scale(.92); transition: none;
         }
         .osk-bubble {
             position: fixed; z-index: 2001; pointer-events: none;
             min-width: 70px; height: 76px; padding: 0 16px;
             display: flex; align-items: center; justify-content: center;
-            border-radius: 14px; background: #0d6efd; color: #fff;
+            border-radius: 14px; background: #0476D9; color: #fff;
             font-size: 2.4rem; font-weight: 600;
             box-shadow: 0 8px 22px rgba(0,0,0,.35);
             opacity: 0; transform: translateX(-50%) scale(.6);
