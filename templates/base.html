@@ -277,13 +277,15 @@
             background-color: #243140 !important;
             color: #e8eef6 !important;
         }
+        /* Kopfzeilen-Knöpfe: großes Symbol links über beide Zeilen,
+           daneben Titel und Hinweis rechtsbündig. */
         .theme-toggle {
             display: inline-flex;
-            flex-direction: column;
-            align-items: flex-end;
-            gap: 0;
+            flex-direction: row;
+            align-items: center;
+            gap: 10px;
             min-height: 48px;
-            padding: 6px 16px;
+            padding: 6px 16px 6px 12px;
             border-radius: 999px;
             border: 2px solid rgba(255,255,255,.75);
             background: rgba(255,255,255,.12);
@@ -292,10 +294,15 @@
             font-size: 1rem;
             line-height: 1.15;
         }
-        .theme-toggle .theme-main {
+        .theme-toggle .theme-ico {
+            font-size: 1.75rem;   /* passt in den Rahmen, so hoch wie beide Textzeilen */
+            flex-shrink: 0;
+        }
+        .theme-toggle .theme-text {
             display: inline-flex;
-            align-items: center;
-            gap: 8px;
+            flex-direction: column;
+            align-items: flex-end;
+            text-align: right;
         }
         .theme-toggle #themeHint,
         .theme-toggle #cleanHint {
@@ -664,18 +671,18 @@
             </div>
             <div class="d-flex align-items-center gap-2">
                 <button type="button" id="cleanButton" class="theme-toggle" aria-label="Reinigungsmodus: Touch für 30 Sekunden sperren">
-                    <span class="theme-main">
-                        <span class="ae-ico" style="--icon: url(/static/reinigen.svg)" aria-hidden="true"></span>
-                        <span>Reinigen</span>
+                    <span class="ae-ico theme-ico" style="--icon: url(/static/reinigen.svg)" aria-hidden="true"></span>
+                    <span class="theme-text">
+                        <span class="theme-main">Reinigen</span>
+                        <span id="cleanHint">Touch 30 s aus</span>
                     </span>
-                    <span id="cleanHint">Touch 30 s aus</span>
                 </button>
                 <button type="button" id="themeToggle" class="theme-toggle" aria-pressed="false" aria-label="Dunkles Design einschalten">
-                    <span class="theme-main">
-                        <span class="ae-ico" id="themeIcon" style="--icon: url(/static/mond.svg)" aria-hidden="true"></span><span class="ae-ico d-none" id="themeIconSonne" style="--icon: url(/static/sonne.svg)" aria-hidden="true"></span>
-                        <span id="themeToggleLabel">Dunkel</span>
+                    <span class="ae-ico theme-ico" id="themeIcon" style="--icon: url(/static/mond.svg)" aria-hidden="true"></span><span class="ae-ico theme-ico d-none" id="themeIconSonne" style="--icon: url(/static/sonne.svg)" aria-hidden="true"></span>
+                    <span class="theme-text">
+                        <span class="theme-main" id="themeToggleLabel">Dunkel</span>
+                        <span id="themeHint">automatisch</span>
                     </span>
-                    <span id="themeHint">automatisch</span>
                 </button>
             </div>
         </div>
