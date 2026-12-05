@@ -881,3 +881,25 @@ def test_spalte_wird_in_alter_datenbank_nachgeruestet(client):
         app_module.spalten_nachruesten()
         spalten = {r[1] for r in app_module.db.session.execute(app_module.text('PRAGMA table_info(arbeitsschein)'))}
     assert 'in_arbeit_seit' in spalten
+
+
+def test_eingezogen_behaelt_mappe_und_kommt_wieder_in_arbeit(client):
+    create_schein(client, '8201')
+    s = client.get('/scheine').get_json()[0]
+    assert client.put(f"/status/{s['id']}", json={'status': 'eingezogen'}).status_code == 200
+    eingezogen = client.get('/scheine').get_json()[0]
+    assert eingezogen['status'] == 'eingezogen'
+    assert eingezogen['fach'] == s['fach']
+    assert eingezogen['seit'] == eingezogen['rueckgabedatum']
+    # Mappe bleibt reserviert: ein neuer Schein bekommt eine andere.
+    create_schein(client, '8202')
+    neu = [x for x in client.get('/scheine').get_json() if x['ae_nummer'] == '8202'][0]
+    assert neu['fach'] != s['fach']
+    # Ein weiterer Vorgang derselben AE kommt in dieselbe Mappe.
+    create_schein(client, '8201', vorgang='20')
+    v20 = [x for x in client.get('/scheine').get_json() if x['ae_nummer'] == '8201' and x['vorgang'] == 20][0]
+    assert v20['fach'] == s['fach']
+    # Zurück in Arbeit.
+    assert client.put(f"/status/{s['id']}", json={'status': 'in arbeit'}).status_code == 200
+    wieder = [x for x in client.get('/scheine').get_json() if x['id'] == s['id']][0]
+    assert wieder['status'] == 'in arbeit' and wieder['rueckgabedatum'] is None

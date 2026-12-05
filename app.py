@@ -271,7 +271,10 @@ def text_fields(data):
         values[key] = value
     return values
 
-STATUS_VALUES = {'ausgegeben', 'in arbeit', 'zurueckgegeben'}
+STATUS_VALUES = {'ausgegeben', 'in arbeit', 'zurueckgegeben', 'eingezogen'}
+# Nicht in Arbeit: unterbrochen (Schein liegt in der Mappe) oder eingezogen
+# (Schein liegt woanders, die Mappe bleibt für ihn reserviert).
+INAKTIV = ('zurueckgegeben', 'eingezogen')
 SESSION_TIMEOUT_SECONDS = 900
 
 
@@ -374,7 +377,7 @@ def get_scheine():
         'rueckgabedatum': als_utc_iso(s.rueckgabedatum),
         # Ab wann "seit ..." zählt: aktiv ab dem letzten In-Arbeit-Setzen,
         # unterbrochen ab der Unterbrechung.
-        'seit': als_utc_iso((s.rueckgabedatum if s.status == 'zurueckgegeben' else s.in_arbeit_seit)
+        'seit': als_utc_iso((s.rueckgabedatum if s.status in INAKTIV else s.in_arbeit_seit)
                             or s.ausgabedatum)
     } for s in scheine])
 
@@ -531,8 +534,8 @@ def change_status(id):
     schein.status = status
     # Wieder in Arbeit: das alte Rückgabedatum gilt nicht mehr, die Dauer
     # auf der Karte beginnt neu.
-    schein.rueckgabedatum = datetime.now(timezone.utc) if status == 'zurueckgegeben' else None
-    if status != 'zurueckgegeben':
+    schein.rueckgabedatum = datetime.now(timezone.utc) if status in INAKTIV else None
+    if status not in INAKTIV:
         schein.in_arbeit_seit = datetime.now(timezone.utc)
     db.session.commit()
     return jsonify({'message': 'Status geändert'})
@@ -977,7 +980,7 @@ def generate_pdf():
         headers = ["AE-Nummer", "Vorgang", "Mappe", "Firma", "Ort", "Mitarbeiter", "Telefon", "Status", "Bemerkung"]
         data = [[Paragraph(pdf_safe(h), header_style) for h in headers]]
         for s in scheine:
-            status_de = "In Arbeit" if s.status in ['ausgegeben', 'in arbeit'] else "Zurück"
+            status_de = {'zurueckgegeben': "Zurück", 'eingezogen': "Eingezogen"}.get(s.status, "In Arbeit")
             row = [
                 s.ae_nummer,
                 str(s.vorgang),

@@ -220,6 +220,13 @@ function detailsHtml(s) {
         ${s.bemerkung ? `<div class="mt-1 text-danger small"><strong>Bemerkung:</strong> ${escapeHtml(s.bemerkung)}</div>` : ''}`;
 }
 
+// Kleines Etikett für Scheine, die gerade nicht in Arbeit sind.
+function statusEtikett(s) {
+    if (s.status === 'eingezogen') return '<span class="badge bg-danger ms-1">eingezogen</span>';
+    if (s.status === 'zurueckgegeben') return '<span class="badge bg-secondary ms-1">unterbrochen</span>';
+    return '';
+}
+
 function buttonsHtml(s) {
     return `
         ${isActive(s)
@@ -229,6 +236,12 @@ function buttonsHtml(s) {
             : `<button data-action="status" data-newstatus="in arbeit" class="btn btn-sm btn-outline-success">
                 <span class="btn-icon" style="--icon: url(/static/helm.svg)" aria-hidden="true"></span> In Arbeit
                </button>`
+        }
+        ${s.status !== 'eingezogen'
+            ? `<button data-action="status" data-newstatus="eingezogen" class="btn btn-sm btn-outline-secondary">
+                <i class="bi bi-archive me-1" aria-hidden="true"></i> Einziehen
+               </button>`
+            : ''
         }
         <button data-action="edit" class="btn btn-sm btn-outline-primary">
             <span class="btn-icon" style="--icon: url(/static/stift.svg)" aria-hidden="true"></span> Bearbeiten
@@ -259,6 +272,7 @@ function renderEinzelKarte(s, color) {
                 <strong>AE ${escapeHtml(s.ae_nummer)}</strong> &nbsp;&nbsp;
                 <span>Vorgang ${s.vorgang}</span> &nbsp;&nbsp;
                 <span>Mappe ${s.fach}</span>
+                ${statusEtikett(s)}
             </span>
             <span class="d-flex align-items-center">${window.aeSeitHtml(s)}${chevron}</span>
         </div>
@@ -275,7 +289,7 @@ function renderGruppenKarte(group, color) {
                 <div>
                     <div class="fw-bold">
                         Vorgang ${s.vorgang}
-                        ${isActive(s) ? '' : '<span class="badge bg-secondary ms-1">unterbrochen</span>'}
+                        ${statusEtikett(s)}
                         ${window.aeSeitHtml(s)}
                     </div>
                     ${detailsHtml(s)}
@@ -396,22 +410,32 @@ function refocusAeNummerField() {
     document.getElementById('ae_nummer').focus();
 }
 
+// Aussehen des Status-Fensters je Aktion.
+const STATUS_AKTIONEN = {
+    'zurueckgegeben': { titel: 'Unterbrechung', knopf: 'Unterbrechen', farbe: 'dlg-warning', symbol: 'bi-pause-fill',
+                        frage: 'Status auf <strong>Unterbrechung</strong> setzen?' },
+    'in arbeit':      { titel: 'In Arbeit nehmen', knopf: 'In Arbeit', farbe: 'dlg-success', symbol: 'bi-tools',
+                        frage: 'Status auf <strong>In Arbeit</strong> setzen?' },
+    'eingezogen':     { titel: 'Schein einziehen', knopf: 'Einziehen', farbe: 'dlg-danger', symbol: 'bi-archive',
+                        frage: 'Schein <strong>einziehen</strong>? Er wird aus der Mappe genommen und woanders verwahrt. Die Mappe bleibt für ihn reserviert.' }
+};
+
 function showStatusModal(id, newStatus, aeNummer, vorgang, fach) {
-    const pause = newStatus === 'zurueckgegeben';
-    const actionText = pause ? 'Unterbrechung' : 'In Arbeit';
+    const aktion = STATUS_AKTIONEN[newStatus];
+    const vorher = (allScheine.find(s => s.id === id) || {}).status;
     // Rest einer früheren, abgebrochenen Statusänderung verwerfen.
     window.aeShowMappeAfterClose = null;
     window.aeShowDeleteAfterClose = null;
 
     const icon = document.getElementById('statusIcon');
-    icon.className = 'dlg-icon ' + (pause ? 'dlg-warning' : 'dlg-success');
-    icon.innerHTML = `<i class="bi ${pause ? 'bi-pause-fill' : 'bi-tools'}"></i>`;
-    document.getElementById('statusTitle').textContent = pause ? 'Unterbrechung' : 'In Arbeit nehmen';
-    document.getElementById('confirmStatus').textContent = pause ? 'Unterbrechen' : 'In Arbeit';
+    icon.className = 'dlg-icon ' + aktion.farbe;
+    icon.innerHTML = `<i class="bi ${aktion.symbol}"></i>`;
+    document.getElementById('statusTitle').textContent = aktion.titel;
+    document.getElementById('confirmStatus').textContent = aktion.knopf;
     document.getElementById('statusModalBody').innerHTML = `
         <div class="dlg-ae">AE ${escapeHtml(aeNummer)}</div>
         <div class="dlg-chips"><span>Vorgang ${escapeHtml(vorgang)}</span><span>Mappe ${escapeHtml(fach)}</span></div>
-        <p class="dlg-question">Status auf <strong>${actionText}</strong> setzen?</p>
+        <p class="dlg-question">${aktion.frage}</p>
     `;
 
     const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('statusModal'));
@@ -437,7 +461,12 @@ function showStatusModal(id, newStatus, aeNummer, vorgang, fach) {
                 vorgang: vorgang,
                 fach: fach,
                 // In Arbeit: Schein wird aus der Mappe geholt. Unterbrechung: kommt zurück hinein.
-                text: newStatus === 'in arbeit' ? 'Der Schein ist in' : 'Der Schein gehört in'
+                // Einziehen: aus der Mappe nehmen, Mappe bleibt reserviert.
+                text: newStatus === 'eingezogen' ? 'Schein herausnehmen aus'
+                    : newStatus === 'zurueckgegeben' ? 'Der Schein gehört in'
+                    : vorher === 'eingezogen' ? 'Der Schein war eingezogen. Seine Mappe ist'
+                    : 'Der Schein ist in',
+                hinweis: newStatus === 'eingezogen' ? 'Die Mappe bleibt für den Schein reserviert.' : ''
             };
             // Wurde das Fenster schon geschlossen, während die Anfrage lief,
             // die Mappe direkt zeigen statt sie für später liegen zu lassen.
@@ -464,6 +493,7 @@ function showMappeModal(info) {
         <p class="text-muted mt-3 mb-1">${escapeHtml(info.text || 'Der Schein gehört in')}</p>
         <div class="fs-4">Mappe</div>
         <div class="mappe-number">${escapeHtml(info.fach)}</div>
+        ${info.hinweis ? `<p class="text-body-secondary mt-2 mb-0">${escapeHtml(info.hinweis)}</p>` : ''}
     `;
     bootstrap.Modal.getOrCreateInstance(document.getElementById('mappeModal')).show();
 }
