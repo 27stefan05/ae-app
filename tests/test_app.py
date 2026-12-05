@@ -849,3 +849,35 @@ def test_backup_status_in_einstellungen(client, clean_backups, monkeypatch, tmp_
         status = app_module.backup_status()
     assert status['lokal'] and status['extern']
     assert not [w for w in status['warnungen'] if 'Backup' in w]
+
+
+def test_seit_beginnt_bei_in_arbeit_neu(client):
+    create_schein(client, '8101')
+    s = client.get('/scheine').get_json()[0]
+    assert s['seit'] is not None
+    with app_module.app.app_context():
+        schein = app_module.db.session.get(app_module.Arbeitsschein, s['id'])
+        alt = app_module.utc_jetzt() - app_module.timedelta(hours=20)
+        schein.ausgabedatum = alt
+        schein.in_arbeit_seit = alt
+        app_module.db.session.commit()
+    assert client.get('/scheine').get_json()[0]['seit'].startswith(alt.isoformat()[:13])
+    # Unterbrechung: seit = Zeitpunkt der Unterbrechung
+    client.put(f"/status/{s['id']}", json={'status': 'zurueckgegeben'})
+    unterbrochen = client.get('/scheine').get_json()[0]
+    assert unterbrochen['seit'] == unterbrochen['rueckgabedatum']
+    # Wieder in Arbeit: seit beginnt neu, Ausgabedatum bleibt
+    client.put(f"/status/{s['id']}", json={'status': 'in arbeit'})
+    wieder = client.get('/scheine').get_json()[0]
+    assert wieder['ausgabedatum'].startswith(alt.isoformat()[:13])
+    neu = app_module.datetime.fromisoformat(wieder['seit']).replace(tzinfo=None)
+    assert app_module.utc_jetzt() - neu < app_module.timedelta(minutes=1)
+
+
+def test_spalte_wird_in_alter_datenbank_nachgeruestet(client):
+    with app_module.app.app_context():
+        app_module.db.session.execute(app_module.text('ALTER TABLE arbeitsschein DROP COLUMN in_arbeit_seit'))
+        app_module.db.session.commit()
+        app_module.spalten_nachruesten()
+        spalten = {r[1] for r in app_module.db.session.execute(app_module.text('PRAGMA table_info(arbeitsschein)'))}
+    assert 'in_arbeit_seit' in spalten

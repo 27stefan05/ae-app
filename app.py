@@ -1,6 +1,6 @@
 from flask import Flask, request, jsonify, render_template, redirect, url_for, send_from_directory, session, flash
 from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy import func
+from sqlalchemy import func, text
 from sqlalchemy.exc import IntegrityError
 from flask_migrate import Migrate
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -62,6 +62,9 @@ class Arbeitsschein(db.Model):
     beschreibung = db.Column(db.String(200))
     ausgabedatum = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     rueckgabedatum = db.Column(db.DateTime, nullable=True)
+    # Letztes Mal in Arbeit gesetzt (Anlegen oder nach einer Unterbrechung).
+    # Davon zählt "seit ..." auf den Karten. Leer bei alten Scheinen.
+    in_arbeit_seit = db.Column(db.DateTime, nullable=True, default=lambda: datetime.now(timezone.utc))
     status = db.Column(db.String(20), default='ausgegeben')
     bemerkung = db.Column(db.String(500), nullable=True)
     vorgang = db.Column(db.Integer, default=10)
@@ -205,6 +208,7 @@ def uhr_warnung():
         return f"Die Uhrzeit dieses PCs steht auf {datetime.now().strftime('%d.%m.%Y %H:%M')}."
     zeiten = [db.session.query(func.max(Arbeitsschein.ausgabedatum)).scalar(),
               db.session.query(func.max(Arbeitsschein.rueckgabedatum)).scalar(),
+              db.session.query(func.max(Arbeitsschein.in_arbeit_seit)).scalar(),
               db.session.query(func.max(Papierkorb.geloescht_am)).scalar()]
     zeiten = [z.replace(tzinfo=None) for z in zeiten if z]
     if not zeiten:
@@ -367,7 +371,11 @@ def get_scheine():
         'status': s.status,
         'bemerkung': s.bemerkung or '',
         'ausgabedatum': als_utc_iso(s.ausgabedatum),
-        'rueckgabedatum': als_utc_iso(s.rueckgabedatum)
+        'rueckgabedatum': als_utc_iso(s.rueckgabedatum),
+        # Ab wann "seit ..." zählt: aktiv ab dem letzten In-Arbeit-Setzen,
+        # unterbrochen ab der Unterbrechung.
+        'seit': als_utc_iso((s.rueckgabedatum if s.status == 'zurueckgegeben' else s.in_arbeit_seit)
+                            or s.ausgabedatum)
     } for s in scheine])
 
 @app.route('/eingabe', methods=['GET', 'POST'])
@@ -521,8 +529,11 @@ def change_status(id):
     if status not in STATUS_VALUES:
         return jsonify({'error': 'Ungültiger Status'}), 400
     schein.status = status
-    # Wieder in Arbeit: das alte Rückgabedatum gilt nicht mehr.
+    # Wieder in Arbeit: das alte Rückgabedatum gilt nicht mehr, die Dauer
+    # auf der Karte beginnt neu.
     schein.rueckgabedatum = datetime.now(timezone.utc) if status == 'zurueckgegeben' else None
+    if status != 'zurueckgegeben':
+        schein.in_arbeit_seit = datetime.now(timezone.utc)
     db.session.commit()
     return jsonify({'message': 'Status geändert'})
 
@@ -533,7 +544,7 @@ def change_status(id):
 # Die Oberfläche bietet Rückgängig 10 Sekunden an, der Server etwas länger.
 UNDO_SECONDS = 60
 PAPIERKORB_TAGE = 30
-DATUMS_SPALTEN = ('ausgabedatum', 'rueckgabedatum')
+DATUMS_SPALTEN = ('ausgabedatum', 'rueckgabedatum', 'in_arbeit_seit')
 
 
 def utc_jetzt():
@@ -1168,8 +1179,18 @@ def backup_now():
         'external_error': result['external_error']
     })
 
+def spalten_nachruesten():
+    """Neue Spalten in einer bestehenden Datenbank anlegen (create_all macht
+    das nur für neue Tabellen)."""
+    vorhanden = {row[1] for row in db.session.execute(text('PRAGMA table_info(arbeitsschein)'))}
+    if 'in_arbeit_seit' not in vorhanden:
+        db.session.execute(text('ALTER TABLE arbeitsschein ADD COLUMN in_arbeit_seit DATETIME'))
+        db.session.commit()
+
+
 with app.app_context():
     db.create_all()
+    spalten_nachruesten()
 
 # ===================== SCHEDULER =====================
 # Startet den Scheduler-Thread beim Import dieses Moduls. Unter Gunicorn deshalb

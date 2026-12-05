@@ -885,11 +885,13 @@
         }
         // HTML für eine Karte; leer, wenn ausgeschaltet oder ohne Datum.
         window.aeSeitHtml = function (s) {
-            if (!window.aeDauer.an || !s.ausgabedatum) return '';
+            // seit: aktiv ab dem letzten In-Arbeit-Setzen, unterbrochen ab der Unterbrechung.
+            var seit = s.seit || s.ausgabedatum;
+            if (!window.aeDauer.an || !seit) return '';
             var aktiv = s.status === 'ausgegeben' || s.status === 'in arbeit';
-            return '<span class="ae-seit' + (alt(s.ausgabedatum, aktiv) ? ' ae-seit-alt' : '') +
-                '" data-seit="' + s.ausgabedatum + '" data-aktiv="' + (aktiv ? 1 : 0) + '">' +
-                text(s.ausgabedatum) + '</span>';
+            return '<span class="ae-seit' + (alt(seit, aktiv) ? ' ae-seit-alt' : '') +
+                '" data-seit="' + seit + '" data-aktiv="' + (aktiv ? 1 : 0) + '">' +
+                text(seit) + '</span>';
         };
         setInterval(function () {
             document.querySelectorAll('[data-seit]').forEach(function (el) {
