@@ -76,6 +76,9 @@ sudo bash deploy/backup-ssd.sh
   sicher verwahren (ISMS).
 - Bindet sie per fstab unter `/mnt/ae-backup` ein, mit `nofail`: Fehlt die
   SSD, startet der Kiosk trotzdem.
+- Eine udev-Regel (`/etc/udev/rules.d/99-ae-backup-ssd.rules`) startet beim
+  Anstecken im laufenden Betrieb `ae-backup-ssd.service`, der die SSD einbindet; beim Abziehen hängt systemd sie
+  aus. Nur abziehen, wenn gerade kein Backup läuft (03:00).
 - `BACKUP_DIR=/mnt/ae-backup/ae-app` in `.env`. Ist die SSD nicht
   eingebunden, fehlt dieser Unterordner, und die Einstellungen melden
   „Backup-SSD nicht erreichbar“, statt still auf die Systemplatte zu sichern.
