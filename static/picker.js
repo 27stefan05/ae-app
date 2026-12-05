@@ -65,7 +65,7 @@
         matches.slice(0, MAX_ROWS).forEach(function (name) {
             var selected = name === current.hidden.value;
             html += row(name, highlight(name, query) +
-                (selected ? ' <i class="bi bi-check-lg float-end" aria-hidden="true"></i>' : ''),
+                (selected ? ' <span class="ae-ico float-end" style="--icon: url(/static/haekchen.svg)" aria-hidden="true"></span>' : ''),
                 selected ? 'active' : '');
         });
         if (matches.length > MAX_ROWS) {

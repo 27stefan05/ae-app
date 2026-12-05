@@ -23,7 +23,7 @@
                 <span class="ae-ico me-2" style="--icon: url(/static/pdf.svg)"></span> Jetzt PDF erzeugen
             </button>
             <a href="#" id="downloadPdfBtn" class="btn btn-outline-primary" style="display: none;" download>
-                <i class="bi bi-download me-2"></i> PDF herunterladen
+                <span class="ae-ico me-2" style="--icon: url(/static/download.svg)"></span> PDF herunterladen
             </a>
         </div>
     </div>
@@ -330,7 +330,7 @@ document.getElementById('generatePdfBtn').addEventListener('click', function() {
             downloadBtn.href = `/static/${data.filename}`;
             downloadBtn.style.display = 'inline-block';
 
-            btn.innerHTML = '<i class="bi bi-check-circle me-2"></i> Fertig!';
+            btn.innerHTML = '<span class="ae-ico me-2" style="--icon: url(/static/haekchen.svg)"></span> Fertig!';
 
             setTimeout(() => {
                 btn.innerHTML = originalText;
