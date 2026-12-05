@@ -197,6 +197,11 @@ function groupByAe(scheine) {
         byAe[key].push(s);
     });
     groups.forEach(g => g.sort((a, b) => a.vorgang - b.vorgang));
+    // Neueste zuerst: zuletzt ausgegeben bzw. wieder in Arbeit gesetzt.
+    // Bei mehreren Vorgängen zählt der jüngste.
+    const zeit = s => Date.parse(s.seit || s.ausgabedatum) || 0;
+    const neueste = g => Math.max.apply(null, g.map(zeit));
+    groups.sort((a, b) => neueste(b) - neueste(a));
     return groups;
 }
 
