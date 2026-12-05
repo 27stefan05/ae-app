@@ -172,9 +172,62 @@ def upsert_setting(key, value):
         db.session.add(Setting(key=key, value=value))
 
 
+# "Seit wann draußen" auf den Karten: an/aus und ab wie vielen Stunden ein
+# ausgegebener Schein farbig markiert wird (0 = nie).
+MAX_DAUER_STUNDEN = 720
+
+
+def get_dauer_anzeigen():
+    return get_int_setting('dauer_anzeigen', 1, 0, 1) == 1
+
+
+def get_dauer_markieren_ab():
+    return get_int_setting('dauer_markieren_ab', 12, 0, MAX_DAUER_STUNDEN)
+
+
+def als_utc_iso(wert):
+    """Zeit aus der Datenbank (UTC, ohne Zeitzone) als ISO-Text mit Zeitzone."""
+    if not wert:
+        return None
+    if wert.tzinfo is None:
+        wert = wert.replace(tzinfo=timezone.utc)
+    return wert.isoformat()
+
+
+def uhr_warnung():
+    """Hinweis, wenn die PC-Uhr offensichtlich falsch geht, sonst None.
+
+    Ohne Netz stellt niemand die Uhr nach. Liegt die aktuelle Zeit vor dem
+    neuesten Eintrag in der Datenbank, ist sie zurückgesprungen (z. B. leere
+    BIOS-Batterie). Kleine Abweichungen (10 Minuten) werden ignoriert."""
+    jetzt = datetime.now(timezone.utc).replace(tzinfo=None)
+    if jetzt.year < 2026:
+        return f"Die Uhrzeit dieses PCs steht auf {datetime.now().strftime('%d.%m.%Y %H:%M')}."
+    zeiten = [db.session.query(func.max(Arbeitsschein.ausgabedatum)).scalar(),
+              db.session.query(func.max(Arbeitsschein.rueckgabedatum)).scalar(),
+              db.session.query(func.max(Papierkorb.geloescht_am)).scalar()]
+    zeiten = [z.replace(tzinfo=None) for z in zeiten if z]
+    if not zeiten:
+        return None
+    neueste = max(zeiten)
+    if jetzt < neueste - timedelta(minutes=10):
+        lokal = neueste.replace(tzinfo=timezone.utc).astimezone()
+        return (f"Die Uhrzeit dieses PCs ({datetime.now().strftime('%d.%m.%Y %H:%M')}) liegt vor "
+                f"dem letzten Eintrag ({lokal.strftime('%d.%m.%Y %H:%M')}).")
+    return None
+
+
 @app.context_processor
 def inject_theme_coords():
-    return {'theme_lat': THEME_LAT, 'theme_lon': THEME_LON}
+    try:
+        warnung = uhr_warnung()
+        dauer = {'an': get_dauer_anzeigen(), 'abStunden': get_dauer_markieren_ab()}
+    except Exception:
+        # Anzeige-Extras dürfen keine Seite kaputt machen.
+        app.logger.exception('Uhr-/Dauer-Info nicht verfügbar')
+        warnung, dauer = None, {'an': False, 'abStunden': 0}
+    return {'theme_lat': THEME_LAT, 'theme_lon': THEME_LON,
+            'uhr_warnung': warnung, 'dauer_config': dauer}
 
 
 def get_max_vorgaenge():
@@ -312,7 +365,9 @@ def get_scheine():
         'personen': s.personen,
         'telefonnummer': s.telefonnummer or '',
         'status': s.status,
-        'bemerkung': s.bemerkung or ''
+        'bemerkung': s.bemerkung or '',
+        'ausgabedatum': als_utc_iso(s.ausgabedatum),
+        'rueckgabedatum': als_utc_iso(s.rueckgabedatum)
     } for s in scheine])
 
 @app.route('/eingabe', methods=['GET', 'POST'])
@@ -635,6 +690,15 @@ def einstellungen():
             except ValueError as e:
                 import_error = str(e)
 
+        if 'anzeige_form' in data:
+            try:
+                ab = parse_int(data.get('dauer_markieren_ab') or 0, 'Markieren ab', minimum=0, maximum=MAX_DAUER_STUNDEN)
+                upsert_setting('dauer_anzeigen', '1' if data.get('dauer_anzeigen') else '0')
+                upsert_setting('dauer_markieren_ab', str(ab))
+                db.session.commit()
+            except ValueError as e:
+                import_error = str(e)
+
         if 'max_vorgaenge' in data:
             try:
                 value = parse_int(data['max_vorgaenge'], 'Maximale Vorgänge', minimum=10, maximum=MAX_VORGAENGE_LIMIT)
@@ -683,6 +747,9 @@ def einstellungen():
                            firmen=firmen,
                            papierkorb_anzahl=papierkorb_anzahl(),
                            papierkorb_tage=PAPIERKORB_TAGE,
+                           backup=backup_status(),
+                           dauer_anzeigen=get_dauer_anzeigen(),
+                           dauer_markieren_ab=get_dauer_markieren_ab(),
                            error=import_error)
 
 @app.route('/ort', methods=['POST'])
@@ -987,6 +1054,64 @@ def latest_backup_age_hours():
     if not times:
         return None
     return (datetime.now().timestamp() - max(times)) / 3600
+
+
+def neueste_backup_datei(verzeichnis):
+    """(Dateiname, Zeit) des neuesten Backups im Verzeichnis oder None."""
+    try:
+        namen = [n for n in os.listdir(verzeichnis) if n.startswith('scheine_') and n.endswith('.db')]
+    except OSError:
+        return None
+    if not namen:
+        return None
+    pfade = [os.path.join(verzeichnis, n) for n in namen]
+    neuester = max(pfade, key=os.path.getmtime)
+    return os.path.basename(neuester), datetime.fromtimestamp(os.path.getmtime(neuester))
+
+
+def speicher_info(verzeichnis):
+    try:
+        u = shutil.disk_usage(verzeichnis)
+    except OSError:
+        return None
+    return {'frei_gb': round(u.free / 1e9, 1), 'frei_prozent': round(u.free * 100 / u.total)}
+
+
+def backup_status():
+    """Zustand der Backups für die Einstellungen (lokal, Backup-SSD, Speicher)."""
+    jetzt = datetime.now()
+    status = {'lokal': None, 'extern': None, 'extern_konfiguriert': bool(BACKUP_DIR),
+              'extern_erreichbar': None, 'speicher': None, 'speicher_extern': None, 'warnungen': []}
+    db_path = get_db_path()
+    if db_path:
+        lokal_dir = os.path.join(os.path.dirname(db_path), 'backups')
+        status['speicher'] = speicher_info(os.path.dirname(db_path))
+        neu = neueste_backup_datei(lokal_dir)
+        if neu:
+            status['lokal'] = {'zeit': neu[1].strftime('%d.%m.%Y %H:%M'),
+                               'stunden': round((jetzt - neu[1]).total_seconds() / 3600, 1)}
+    if BACKUP_DIR:
+        status['extern_erreichbar'] = os.path.isdir(BACKUP_DIR)
+        if status['extern_erreichbar']:
+            status['speicher_extern'] = speicher_info(BACKUP_DIR)
+            neu = neueste_backup_datei(BACKUP_DIR)
+            if neu:
+                status['extern'] = {'zeit': neu[1].strftime('%d.%m.%Y %H:%M'),
+                                    'stunden': round((jetzt - neu[1]).total_seconds() / 3600, 1)}
+
+    w = status['warnungen']
+    if not status['lokal']:
+        w.append('Es gibt noch kein Backup.')
+    elif status['lokal']['stunden'] > 26:
+        w.append('Das letzte Backup ist älter als einen Tag.')
+    if BACKUP_DIR and not status['extern_erreichbar']:
+        w.append('Die Backup-SSD ist nicht erreichbar.')
+    elif BACKUP_DIR and (not status['extern'] or status['extern']['stunden'] > 26):
+        w.append('Auf der Backup-SSD liegt kein aktuelles Backup.')
+    for name, info in (('Systemplatte', status['speicher']), ('Backup-SSD', status['speicher_extern'])):
+        if info and (info['frei_prozent'] < 10 or info['frei_gb'] < 1):
+            w.append(f'Auf der {name} ist kaum noch Platz frei.')
+    return status
 
 
 def backup_if_overdue():

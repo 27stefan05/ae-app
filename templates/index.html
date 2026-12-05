@@ -255,7 +255,7 @@ function renderEinzelKarte(s, color) {
                 <span>Vorgang ${s.vorgang}</span> &nbsp;&nbsp;
                 <span>Mappe ${s.fach}</span>
             </span>
-            ${chevron}
+            <span class="d-flex align-items-center">${window.aeSeitHtml(s)}${chevron}</span>
         </div>
         <div class="px-3 py-2">${detailsHtml(s)}</div>
         <div class="px-3 pb-2 d-flex justify-content-end gap-2 ae-actions">${buttonsHtml(s)}</div>
@@ -271,6 +271,7 @@ function renderGruppenKarte(group, color) {
                     <div class="fw-bold">
                         Vorgang ${s.vorgang}
                         ${isActive(s) ? '' : '<span class="badge bg-secondary ms-1">unterbrochen</span>'}
+                        ${window.aeSeitHtml(s)}
                     </div>
                     ${detailsHtml(s)}
                 </div>
