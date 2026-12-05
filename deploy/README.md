@@ -55,6 +55,26 @@ oeffnet Chromium die App. Die Farbe ist das Blau der Kopfzeile (`#0078DC`).
 Das GRUB-Menue ist versteckt. Es erscheint, wenn man beim Einschalten **Esc**
 (UEFI) oder die **linke Shift-Taste** (BIOS) haelt.
 
+## Backup-SSD (extern)
+
+Die App sichert jede Nacht um 03:00 nach `instance/backups/` und zusätzlich
+nach `BACKUP_DIR`. Eine externe SSD richtet ein Skript ein:
+
+```bash
+cd /opt/ae-app
+sudo bash deploy/backup-ssd.sh
+```
+
+- Zeigt alle Platten außer der Systemplatte, fragt nach und formatiert erst
+  nach Eingabe von `JA` (ext4, Name `aebackup`). Trägt die SSD den Namen
+  schon, wird nichts formatiert (Skript kann erneut laufen).
+- Bindet sie per fstab unter `/mnt/ae-backup` ein, mit `nofail`: Fehlt die
+  SSD, startet der Kiosk trotzdem.
+- `BACKUP_DIR=/mnt/ae-backup/ae-app` in `.env`. Ist die SSD nicht
+  eingebunden, fehlt dieser Unterordner, und die Einstellungen melden
+  „Backup-SSD nicht erreichbar“, statt still auf die Systemplatte zu sichern.
+- Zum Schluss startet es die App neu und macht ein Test-Backup.
+
 ## GRUB-Passwort
 
 Ohne GRUB-Passwort kann jeder mit einer Tastatur beim Start `init=/bin/bash`
