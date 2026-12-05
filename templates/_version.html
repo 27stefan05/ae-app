@@ -1,0 +1,9 @@
+{# Herkunft und Version (Anmeldeseite). Braucht die Variable version. #}
+<!-- Herkunft und Version, bewusst klein, ganz unten am Bildschirmrand -->
+<div class="text-center text-body-secondary small d-flex justify-content-center align-items-center gap-2 flex-wrap" style="opacity: .75; position: fixed; left: 0; right: 0; bottom: 14px; pointer-events: none;">
+    <span class="ae-ico" style="--icon: url(/static/ki.svg); font-size: 1.15rem;" aria-hidden="true"></span>
+    <span>Erstellt mit KI</span>
+    <span>·</span>
+    <span>Version {{ version.version or 'unbekannt' }}{% if version.commit %} ({{ version.commit }}){% endif %}</span>
+    {% if version.aktualisiert %}<span>·</span><span>letztes Update {{ version.aktualisiert }}</span>{% endif %}
+</div>
