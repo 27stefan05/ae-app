@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Mappe/Ordner im Stil der Uniper-Symbole (283,46er Raster, Linie 14,5). -->
+<svg id="folder" xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 283.4645669 283.4645669">
+  <g fill="none" stroke="#0476d9" stroke-width="14.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M24,82 C24,63 37,51 56,51 H104 C112,51 118,54 123,60 L139,79 H228 C247,79 260,92 260,111 V206 C260,225 247,238 228,238 H56 C37,238 24,225 24,206 Z"/>
+    <path d="M24,112 H260"/>
+  </g>
+</svg>

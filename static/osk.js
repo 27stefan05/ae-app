@@ -31,11 +31,11 @@
     ];
     var TEL_EXTRA = ['+', '/', '-', 'SPACE'];
     var LABELS = {
-        BACK: '<i class="bi bi-backspace" aria-hidden="true"></i>',
+        BACK: '<span class="ae-ico" style="--icon: url(/static/zuruecktaste.svg)" aria-hidden="true"></span>',
         SHIFT: '',
         SPACE: 'Leertaste',
-        ENTER: '<i class="bi bi-arrow-return-left" aria-hidden="true"></i>',
-        HIDE: '<i class="bi bi-chevron-down" aria-hidden="true"></i>'
+        ENTER: '<span class="ae-ico" style="--icon: url(/static/enter.svg)" aria-hidden="true"></span>',
+        HIDE: '<span class="ae-ico" style="--icon: url(/static/down.svg)" aria-hidden="true"></span>'
     };
     var ARIA = { BACK: 'Löschen', SHIFT: 'Großbuchstaben', SPACE: 'Leertaste', ENTER: 'Eingabe', HIDE: 'Tastatur schließen' };
 
@@ -75,8 +75,8 @@
     }
 
     function shiftLabel() {
-        var icon = capsLock ? 'bi-capslock-fill' : (shift ? 'bi-shift-fill' : 'bi-shift');
-        return '<i class="bi ' + icon + '" aria-hidden="true"></i>';
+        var datei = capsLock ? 'feststell.svg' : (shift ? 'umschalt_aktiv.svg' : 'umschalt.svg');
+        return '<span class="ae-ico" style="--icon: url(/static/' + datei + ')" aria-hidden="true"></span>';
     }
 
     function keyHtml(key) {

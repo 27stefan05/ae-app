@@ -809,21 +809,23 @@ def test_scheine_liefert_ausgabedatum_mit_zeitzone(client):
 def test_dauer_einstellungen_speichern(client):
     login(client)
     html = client.get('/einstellungen').get_data(as_text=True)
-    assert 'name="dauer_markieren_ab" class="form-control" value="12"' in html
-    client.post('/einstellungen', data={'anzeige_form': '1', 'dauer_markieren_ab': '8'})
+    assert 'name="dauer_gelb_ab" class="form-control" value="6"' in html
+    assert 'name="dauer_orange_ab" class="form-control" value="10"' in html
+    assert 'name="dauer_rot_ab" class="form-control" value="24"' in html
+    client.post('/einstellungen', data={'anzeige_form': '1', 'dauer_gelb_ab': '4', 'dauer_orange_ab': '0', 'dauer_rot_ab': '12'})
     with app_module.app.app_context():
         assert app_module.get_dauer_anzeigen() is False   # Haken nicht gesetzt = aus
-        assert app_module.get_dauer_markieren_ab() == 8
-    client.post('/einstellungen', data={'anzeige_form': '1', 'dauer_anzeigen': '1', 'dauer_markieren_ab': '0'})
+        assert app_module.get_dauer_stufen() == {'gelb': 4, 'orange': 0, 'rot': 12}
+    client.post('/einstellungen', data={'anzeige_form': '1', 'dauer_anzeigen': '1',
+                                        'dauer_gelb_ab': '6', 'dauer_orange_ab': '10', 'dauer_rot_ab': '24'})
     with app_module.app.app_context():
         assert app_module.get_dauer_anzeigen() is True
-        assert app_module.get_dauer_markieren_ab() == 0
-    assert 'höchstens' in client.post('/einstellungen', data={'anzeige_form': '1', 'dauer_markieren_ab': '99999'}).get_data(as_text=True)
+    assert 'höchstens' in client.post('/einstellungen', data={'anzeige_form': '1', 'dauer_rot_ab': '99999'}).get_data(as_text=True)
 
 
 def test_dauer_config_auf_der_startseite(client):
     html = client.get('/').get_data(as_text=True)
-    assert 'window.aeDauer = {"abStunden": 12, "an": true}' in html
+    assert 'window.aeDauer = {"an": true, "gelb": 6, "orange": 10, "rot": 24}' in html
 
 
 def test_uhr_warnung_wenn_uhr_zurueckspringt(client):
@@ -935,3 +937,17 @@ def test_bearbeiten_ohne_haken_feld_laesst_status(client):
     # Formular ohne eingezogen_form (z. B. alte Seite im Browser): Status bleibt.
     client.post(f"/edit/{s['id']}", data={'personen': '2', 'vorgang': '10'})
     assert client.get('/scheine').get_json()[0]['status'] == 'eingezogen'
+
+
+def test_version_in_einstellungen(client):
+    app_module._version_cache = None
+    info = app_module.version_info()
+    assert set(info) == {'version', 'commit', 'stand', 'aktualisiert'}
+    login(client)
+    html = client.get('/einstellungen').get_data(as_text=True)
+    assert 'Erstellt mit KI' in html and '/static/ki.svg' in html
+    if info['version']:
+        assert f"Version {info['version']}" in html
+    if info['aktualisiert']:
+        assert f"letztes Update {info['aktualisiert']}" in html
+    assert 'built-in method' not in html

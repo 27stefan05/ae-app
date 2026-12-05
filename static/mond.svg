@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Mond (Dunkel-Modus) im Stil der Uniper-Symbole: 283,46er Raster,
+     Linienstärke 14,5, runde Enden. -->
+<svg id="moon" xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 283.4645669 283.4645669">
+  <path fill="none" stroke="#0476d9" stroke-width="14.5" stroke-linecap="round" stroke-linejoin="round"
+        d="M163.5,16.5 C101,20 46,74 46,146.5 C46,216 98,268 166,268 C211,268 247,243 263,203 C246,212 228,216.5 209,216.5 C145,216.5 105,174 105,112 C105,72 127,37 163.5,16.5 Z"/>
+</svg>

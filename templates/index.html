@@ -100,7 +100,7 @@
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
             <div class="modal-header">
-                <span class="dlg-icon dlg-primary" aria-hidden="true"><i class="bi bi-plus-lg"></i></span>
+                <span class="dlg-icon dlg-primary" aria-hidden="true"><span class="ae-ico" style="--icon: url(/static/plus.svg)"></span></span>
                 <h5 class="modal-title" id="ausgebenTitle">Neuen Schein anlegen?</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
@@ -118,17 +118,17 @@
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
             <div class="modal-header">
-                <span class="dlg-icon dlg-warning" id="statusIcon" aria-hidden="true"><i class="bi bi-pause-fill"></i></span>
+                <span class="dlg-icon dlg-warning" id="statusIcon" aria-hidden="true"><span class="ae-ico" style="--icon: url(/static/pause.svg)"></span></span>
                 <h5 class="modal-title" id="statusTitle">Status ändern</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Schließen"></button>
             </div>
             <div class="modal-body text-center" id="statusModalBody"></div>
             <div class="modal-footer">
                 <button type="button" id="statusDelete" class="btn btn-outline-danger">
-                    <i class="bi bi-trash3 me-1" aria-hidden="true"></i> Löschen
+                    <span class="ae-ico me-1" style="--icon: url(/static/muell.svg)" aria-hidden="true"></span> Löschen
                 </button>
                 <button type="button" id="statusEdit" class="btn btn-outline-primary">
-                    <i class="bi bi-pencil me-1" aria-hidden="true"></i> Bearbeiten
+                    <span class="ae-ico me-1" style="--icon: url(/static/stift.svg)" aria-hidden="true"></span> Bearbeiten
                 </button>
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Abbrechen</button>
                 <button type="button" id="confirmStatus" class="btn btn-primary">Bestätigen</button>
@@ -142,7 +142,7 @@
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
             <div class="modal-header">
-                <span class="dlg-icon dlg-primary" aria-hidden="true"><i class="bi bi-folder2-open"></i></span>
+                <span class="dlg-icon dlg-primary" aria-hidden="true"><span class="ae-ico" style="--icon: url(/static/ordner.svg)"></span></span>
                 <h5 class="modal-title">Mappe</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
@@ -159,14 +159,14 @@
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
             <div class="modal-header">
-                <span class="dlg-icon dlg-danger" aria-hidden="true"><i class="bi bi-archive"></i></span>
+                <span class="dlg-icon dlg-danger" aria-hidden="true"><span class="ae-ico" style="--icon: url(/static/schloss.svg)"></span></span>
                 <h5 class="modal-title">Schein ist eingezogen</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Schließen"></button>
             </div>
             <div class="modal-body text-center" id="eingezogenBody"></div>
             <div class="modal-footer">
                 <button type="button" id="eingezogenEdit" class="btn btn-outline-primary">
-                    <i class="bi bi-pencil me-1" aria-hidden="true"></i> Bearbeiten
+                    <span class="ae-ico me-1" style="--icon: url(/static/stift.svg)" aria-hidden="true"></span> Bearbeiten
                 </button>
                 <button type="button" class="btn btn-primary" data-bs-dismiss="modal">OK</button>
             </div>
@@ -179,7 +179,7 @@
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
             <div class="modal-header">
-                <span class="dlg-icon dlg-danger" aria-hidden="true"><i class="bi bi-trash3"></i></span>
+                <span class="dlg-icon dlg-danger" aria-hidden="true"><span class="ae-ico" style="--icon: url(/static/muell.svg)"></span></span>
                 <h5 class="modal-title">Schein löschen?</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
@@ -187,7 +187,7 @@
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Abbrechen</button>
                 <button type="button" id="confirmDelete" class="btn btn-danger">
-                    <i class="bi bi-trash3 me-1" aria-hidden="true"></i> Löschen
+                    <span class="ae-ico me-1" style="--icon: url(/static/muell.svg)" aria-hidden="true"></span> Löschen
                 </button>
             </div>
         </div>
@@ -289,7 +289,7 @@ function isOpen(ae) {
     return q !== '' || openAe.has(String(ae));
 }
 
-const chevron = '<i class="bi bi-chevron-down ae-chevron ms-2" aria-hidden="true"></i>';
+const chevron = '<span class="ae-ico ae-chevron ms-2" style="--icon: url(/static/down.svg)" aria-hidden="true"></span>';
 
 function renderEinzelKarte(s, color) {
     return `
@@ -445,9 +445,9 @@ function refocusAeNummerField() {
 
 // Aussehen des Status-Fensters je Aktion.
 const STATUS_AKTIONEN = {
-    'zurueckgegeben': { titel: 'Unterbrechung', knopf: 'Unterbrechen', farbe: 'dlg-warning', symbol: 'bi-pause-fill',
+    'zurueckgegeben': { titel: 'Unterbrechung', knopf: 'Unterbrechen', farbe: 'dlg-warning', symbol: '/static/pause.svg',
                         frage: 'Status auf <strong>Unterbrechung</strong> setzen?' },
-    'in arbeit':      { titel: 'In Arbeit nehmen', knopf: 'In Arbeit', farbe: 'dlg-success', symbol: 'bi-tools',
+    'in arbeit':      { titel: 'In Arbeit nehmen', knopf: 'In Arbeit', farbe: 'dlg-success', symbol: '/static/helm.svg',
                         frage: 'Status auf <strong>In Arbeit</strong> setzen?' }
 };
 
@@ -459,7 +459,7 @@ function showStatusModal(id, newStatus, aeNummer, vorgang, fach) {
 
     const icon = document.getElementById('statusIcon');
     icon.className = 'dlg-icon ' + aktion.farbe;
-    icon.innerHTML = `<i class="bi ${aktion.symbol}"></i>`;
+    icon.innerHTML = `<span class="ae-ico" style="--icon: url(${aktion.symbol})"></span>`;
     document.getElementById('statusTitle').textContent = aktion.titel;
     document.getElementById('confirmStatus').textContent = aktion.knopf;
     document.getElementById('statusModalBody').innerHTML = `

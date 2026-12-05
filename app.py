@@ -13,6 +13,7 @@ import secrets
 import json
 import sqlite3
 import shutil
+import subprocess
 from dotenv import load_dotenv
 from apscheduler.schedulers.background import BackgroundScheduler
 from reportlab.lib import colors
@@ -184,8 +185,13 @@ def get_dauer_anzeigen():
     return get_int_setting('dauer_anzeigen', 1, 0, 1) == 1
 
 
-def get_dauer_markieren_ab():
-    return get_int_setting('dauer_markieren_ab', 12, 0, MAX_DAUER_STUNDEN)
+# Farbstufen für "seit ...": ab so vielen Stunden gelb, orange, rot (0 = Stufe aus).
+DAUER_STUFEN = (('gelb', 6), ('orange', 10), ('rot', 24))
+
+
+def get_dauer_stufen():
+    return {name: get_int_setting(f'dauer_{name}_ab', standard, 0, MAX_DAUER_STUNDEN)
+            for name, standard in DAUER_STUFEN}
 
 
 def als_utc_iso(wert):
@@ -225,11 +231,11 @@ def uhr_warnung():
 def inject_theme_coords():
     try:
         warnung = uhr_warnung()
-        dauer = {'an': get_dauer_anzeigen(), 'abStunden': get_dauer_markieren_ab()}
+        dauer = dict(get_dauer_stufen(), an=get_dauer_anzeigen())
     except Exception:
         # Anzeige-Extras dürfen keine Seite kaputt machen.
         app.logger.exception('Uhr-/Dauer-Info nicht verfügbar')
-        warnung, dauer = None, {'an': False, 'abStunden': 0}
+        warnung, dauer = None, {'an': False, 'gelb': 0, 'orange': 0, 'rot': 0}
     return {'theme_lat': THEME_LAT, 'theme_lon': THEME_LON,
             'uhr_warnung': warnung, 'dauer_config': dauer}
 
@@ -724,9 +730,12 @@ def einstellungen():
 
         if 'anzeige_form' in data:
             try:
-                ab = parse_int(data.get('dauer_markieren_ab') or 0, 'Markieren ab', minimum=0, maximum=MAX_DAUER_STUNDEN)
+                stufen = {name: parse_int(data.get(f'dauer_{name}_ab') or 0, f'{name.capitalize()} ab',
+                                          minimum=0, maximum=MAX_DAUER_STUNDEN)
+                          for name, _ in DAUER_STUFEN}
                 upsert_setting('dauer_anzeigen', '1' if data.get('dauer_anzeigen') else '0')
-                upsert_setting('dauer_markieren_ab', str(ab))
+                for name, wert in stufen.items():
+                    upsert_setting(f'dauer_{name}_ab', str(wert))
                 db.session.commit()
             except ValueError as e:
                 import_error = str(e)
@@ -780,8 +789,9 @@ def einstellungen():
                            papierkorb_anzahl=papierkorb_anzahl(),
                            papierkorb_tage=PAPIERKORB_TAGE,
                            backup=backup_status(),
+                           version=version_info(),
                            dauer_anzeigen=get_dauer_anzeigen(),
-                           dauer_markieren_ab=get_dauer_markieren_ab(),
+                           dauer_stufen=get_dauer_stufen(),
                            error=import_error)
 
 @app.route('/ort', methods=['POST'])
@@ -1107,6 +1117,48 @@ def speicher_info(verzeichnis):
     except OSError:
         return None
     return {'frei_gb': round(u.free / 1e9, 1), 'frei_prozent': round(u.free * 100 / u.total)}
+
+
+# Version für die Einstellungen, aus dem Git-Stand des Kiosks: Versionsnummer
+# = Anzahl Commits (1.<n>), dazu Kurz-Hash, Datum des Stands und wann das
+# Gerät zuletzt aktualisiert wurde (letzte Änderung von HEAD, z. B. git pull).
+# Einmal beim ersten Aufruf ermittelt, nach einem Update startet die App neu.
+_version_cache = None
+
+
+def version_info():
+    global _version_cache
+    if _version_cache is not None:
+        return _version_cache
+    repo = os.path.dirname(os.path.abspath(__file__))
+
+    def git(*args):
+        try:
+            out = subprocess.run(['git', '-c', 'safe.directory=*', '-C', repo] + list(args),
+                                 capture_output=True, text=True, timeout=5)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        return out.stdout.strip() if out.returncode == 0 else None
+
+    info = {'version': None, 'commit': None, 'stand': None, 'aktualisiert': None}
+    anzahl = git('rev-list', '--count', 'HEAD')
+    if anzahl and anzahl.isdigit():
+        info['version'] = f'1.{anzahl}'
+    log = git('log', '-1', '--format=%h %ct')
+    if log and ' ' in log:
+        commit, zeit = log.split(' ', 1)
+        info['commit'] = commit
+        if zeit.isdigit():
+            info['stand'] = datetime.fromtimestamp(int(zeit)).strftime('%d.%m.%Y')
+    try:
+        with open(os.path.join(repo, '.git', 'logs', 'HEAD'), encoding='utf-8', errors='replace') as f:
+            letzte = f.read().strip().splitlines()[-1]
+        zeit = letzte.split('>', 1)[1].split()[0]
+        info['aktualisiert'] = datetime.fromtimestamp(int(zeit)).strftime('%d.%m.%Y')
+    except (OSError, IndexError, ValueError):
+        info['aktualisiert'] = info['stand']
+    _version_cache = info
+    return info
 
 
 def backup_status():

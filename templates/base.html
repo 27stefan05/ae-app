@@ -377,12 +377,22 @@
             background: var(--bs-tertiary-bg);
             border: 1px solid var(--bs-border-color);
         }
-        .ae-seit.ae-seit-alt,
-        .tree-row .ae-seit.ae-seit-alt {
-            background: #facc15;
-            border-color: #facc15;
-            color: #1c1404;
+        /* Farbstufen je nach Dauer (Einstellungen): gelb, orange, rot. */
+        .ae-seit.ae-seit-gelb, .tree-row .ae-seit.ae-seit-gelb,
+        .ae-seit.ae-seit-orange, .tree-row .ae-seit.ae-seit-orange,
+        .ae-seit.ae-seit-rot, .tree-row .ae-seit.ae-seit-rot {
             font-weight: 700;
+            /* Weißer Rand: auch auf gleichfarbigem Kartenkopf (orange) sichtbar. */
+            box-shadow: 0 0 0 2px rgba(255, 255, 255, .9);
+        }
+        .ae-seit.ae-seit-gelb, .tree-row .ae-seit.ae-seit-gelb {
+            background: #facc15; border-color: #facc15; color: #1c1404;
+        }
+        .ae-seit.ae-seit-orange, .tree-row .ae-seit.ae-seit-orange {
+            background: #f97316; border-color: #f97316; color: #fff;
+        }
+        .ae-seit.ae-seit-rot, .tree-row .ae-seit.ae-seit-rot {
+            background: #dc2626; border-color: #dc2626; color: #fff;
         }
 
         /* === Dialogfenster ===
@@ -594,6 +604,16 @@
         .osk-num .osk-space { font-size: 1.1rem; }
 
         /* Symbol im Button übernimmt die Textfarbe (SVG als Maske). */
+        /* Uniper-Symbole (SVG/PNG als Maske): nehmen Textfarbe und Schriftgröße an. */
+        .ae-ico {
+            display: inline-block;
+            width: 1.1em;
+            height: 1.1em;
+            vertical-align: -0.18em;
+            background-color: currentColor;
+            -webkit-mask: var(--icon) center / contain no-repeat;
+            mask: var(--icon) center / contain no-repeat;
+        }
         .btn-icon {
             display: inline-block;
             width: 18px;
@@ -609,7 +629,7 @@
 <body>
 
     <div id="cleanOverlay" class="clean-overlay" role="status" aria-live="polite" aria-hidden="true">
-        <i class="bi bi-droplet" style="font-size: 3rem;" aria-hidden="true"></i>
+        <span class="ae-ico" style="--icon: url(/static/reinigen.svg)" style="font-size: 3rem;" aria-hidden="true"></span>
         <div class="fs-3 fw-semibold">Reinigungsmodus</div>
         <div class="clean-count" id="cleanCount">30</div>
         <div class="clean-bar"><span id="cleanBar"></span></div>
@@ -630,14 +650,14 @@
             <div class="d-flex align-items-center gap-2">
                 <button type="button" id="cleanButton" class="theme-toggle" aria-label="Reinigungsmodus: Touch für 30 Sekunden sperren">
                     <span class="theme-main">
-                        <i class="bi bi-droplet" aria-hidden="true"></i>
+                        <span class="ae-ico" style="--icon: url(/static/reinigen.svg)" aria-hidden="true"></span>
                         <span>Reinigen</span>
                     </span>
                     <span id="cleanHint">Touch 30 s aus</span>
                 </button>
                 <button type="button" id="themeToggle" class="theme-toggle" aria-pressed="false" aria-label="Dunkles Design einschalten">
                     <span class="theme-main">
-                        <i class="bi bi-moon-stars" id="themeIcon" aria-hidden="true"></i>
+                        <span class="ae-ico" id="themeIcon" style="--icon: url(/static/mond.svg)" aria-hidden="true"></span><span class="ae-ico d-none" id="themeIconSonne" style="--icon: url(/static/sonne.svg)" aria-hidden="true"></span>
                         <span id="themeToggleLabel">Dunkel</span>
                     </span>
                     <span id="themeHint">automatisch</span>
@@ -666,7 +686,7 @@
     {% if uhr_warnung %}
     <!-- Uhr offensichtlich falsch (ohne Netz stellt sie niemand nach) -->
     <div class="alert alert-danger mx-4 mt-4 mb-0 d-flex gap-3 align-items-start" role="alert">
-        <i class="bi bi-clock-history fs-3" aria-hidden="true"></i>
+        <span class="ae-ico fs-3" style="--icon: url(/static/uhr.svg)" aria-hidden="true"></span>
         <div>
             <strong>Uhrzeit prüfen!</strong> {{ uhr_warnung }}
             Neue Scheine bekämen sonst falsche Zeiten. Bitte die Uhrzeit vom Admin korrigieren lassen.
@@ -684,7 +704,7 @@
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content">
                 <div class="modal-header">
-                    <span class="dlg-icon dlg-primary" aria-hidden="true"><i class="bi bi-info-circle"></i></span>
+                    <span class="dlg-icon dlg-primary" aria-hidden="true"><span class="ae-ico" style="--icon: url(/static/hinweis.svg)"></span></span>
                     <h5 class="modal-title" id="aeMessageTitle">Hinweis</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Schließen"></button>
                 </div>
@@ -825,7 +845,10 @@
             var dark = state.theme === 'dark';
             document.documentElement.setAttribute('data-bs-theme', dark ? 'dark' : 'light');
             if (label) label.textContent = dark ? 'Hell' : 'Dunkel';
-            if (icon) icon.className = dark ? 'bi bi-sun' : 'bi bi-moon-stars';
+            // Mond im hellen, Sonne im dunklen Modus (Uniper-Symbole).
+            var sonne = document.getElementById('themeIconSonne');
+            if (icon) icon.classList.toggle('d-none', dark);
+            if (sonne) sonne.classList.toggle('d-none', !dark);
             if (hint) hint.textContent = window.aeTheme.hint(state);
             if (btn) {
                 btn.setAttribute('aria-pressed', dark ? 'true' : 'false');
@@ -879,9 +902,19 @@
             var tage = Math.floor(std / 24);
             return tage === 1 ? 'seit 1 Tag' : 'seit ' + tage + ' Tagen';
         }
-        function alt(iso, aktiv) {
-            var ab = window.aeDauer.abStunden;
-            return aktiv && ab > 0 && (Date.now() - new Date(iso).getTime()) >= ab * 3600000;
+        // Farbstufe nach Dauer: die höchste erreichte zählt (0 = Stufe aus).
+        var STUFEN = ['rot', 'orange', 'gelb'];
+        function stufe(iso, aktiv) {
+            if (!aktiv) return '';
+            var std = (Date.now() - new Date(iso).getTime()) / 3600000;
+            for (var i = 0; i < STUFEN.length; i++) {
+                var ab = window.aeDauer[STUFEN[i]];
+                if (ab > 0 && std >= ab) return STUFEN[i];
+            }
+            return '';
+        }
+        function setzeStufe(el, name) {
+            STUFEN.forEach(function (n) { el.classList.toggle('ae-seit-' + n, n === name); });
         }
         // HTML für eine Karte; leer, wenn ausgeschaltet oder ohne Datum.
         window.aeSeitHtml = function (s) {
@@ -889,14 +922,15 @@
             var seit = s.seit || s.ausgabedatum;
             if (!window.aeDauer.an || !seit) return '';
             var aktiv = s.status === 'ausgegeben' || s.status === 'in arbeit';
-            return '<span class="ae-seit' + (alt(seit, aktiv) ? ' ae-seit-alt' : '') +
+            var st = stufe(seit, aktiv);
+            return '<span class="ae-seit' + (st ? ' ae-seit-' + st : '') +
                 '" data-seit="' + seit + '" data-aktiv="' + (aktiv ? 1 : 0) + '">' +
                 text(seit) + '</span>';
         };
         setInterval(function () {
             document.querySelectorAll('[data-seit]').forEach(function (el) {
                 el.textContent = text(el.dataset.seit);
-                el.classList.toggle('ae-seit-alt', alt(el.dataset.seit, el.dataset.aktiv === '1'));
+                setzeStufe(el, stufe(el.dataset.seit, el.dataset.aktiv === '1'));
             });
         }, 60000);
     })();
