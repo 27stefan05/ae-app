@@ -169,6 +169,7 @@
                     <div id="pdfLink" class="mt-3" style="display:none;">
                         <a id="pdfDownloadLink" href="#" class="btn btn-success">PDF herunterladen</a>
                     </div>
+                    <div id="pdfSsdHinweis"></div>
                 </div>
             </div>
         </div>
@@ -439,6 +440,7 @@ document.getElementById('generatePdfBtn').addEventListener('click', function() {
             const link = document.getElementById('pdfDownloadLink');
             link.href = `/static/${data.filename}`;
             document.getElementById('pdfLink').style.display = 'block';
+            window.aePdfSsdHinweis(document.getElementById('pdfSsdHinweis'), data);
         })
         .catch(() => window.aeMessage('Die PDF konnte nicht erzeugt werden.', 'Fehler'))
         .finally(() => {

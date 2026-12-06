@@ -906,11 +906,13 @@ def uebersicht():
 @app.route('/generate_pdf_now', methods=['POST'])
 def generate_pdf_now():
     try:
-        filename = generate_pdf()
+        ssd = {}
+        filename = generate_pdf(ssd)
     except Exception:
         app.logger.exception('PDF-Erzeugung fehlgeschlagen')
         return jsonify({'error': 'PDF konnte nicht erzeugt werden'}), 500
-    return jsonify({'filename': filename})
+    return jsonify({'filename': filename, 'extern': ssd.get('extern'),
+                    'extern_error': ssd.get('extern_error')})
 
 
 def pdf_safe(value):
@@ -953,7 +955,7 @@ PDF_CELL_MAX_CHARS = 600
 pdf_lock = threading.Lock()
 
 
-def generate_pdf():
+def generate_pdf(ssd_status=None):
     # Der Cron-Job läuft in einem eigenen Thread ohne Request-Kontext.
     # Lock: Knopf und 18-Uhr-Job sollen nicht gleichzeitig dieselbe Datei schreiben.
     with pdf_lock, app.app_context():
@@ -1048,22 +1050,29 @@ def generate_pdf():
             if os.path.exists(tmp_path):
                 os.remove(tmp_path)
         cleanup_old_pdfs(app.static_folder)
-        copy_pdf_to_backup_dir(filepath)
+        ergebnis = copy_pdf_to_backup_dir(filepath)
+        if ssd_status is not None:
+            ssd_status.update(ergebnis)
         return filename
 
 
 def copy_pdf_to_backup_dir(filepath):
-    """Legt das PDF zusätzlich auf die externe SSD. Fehler dort brechen den Export nicht ab."""
+    """Legt das PDF zusätzlich auf die externe SSD. Fehler dort brechen den Export nicht ab.
+
+    Gibt {'extern': True/False/None, 'extern_error': Text} zurück; None heißt,
+    es ist keine Backup-SSD eingerichtet."""
     if not BACKUP_DIR:
-        return
+        return {'extern': None, 'extern_error': None}
     if not os.path.isdir(BACKUP_DIR):
         app.logger.warning('PDF nicht auf SSD kopiert: %s nicht erreichbar', BACKUP_DIR)
-        return
+        return {'extern': False, 'extern_error': 'Backup-SSD nicht erreichbar'}
     try:
         auf_ssd_kopieren(filepath, os.path.join(BACKUP_DIR, os.path.basename(filepath)))
         cleanup_old_pdfs(BACKUP_DIR)
-    except OSError:
+    except OSError as e:
         app.logger.exception('PDF konnte nicht auf die SSD kopiert werden')
+        return {'extern': False, 'extern_error': str(e)}
+    return {'extern': True, 'extern_error': None}
 
 
 def run_scheduled(job):

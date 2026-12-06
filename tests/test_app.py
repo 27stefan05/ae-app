@@ -981,3 +981,27 @@ def test_alter_text():
     assert app_module.alter_text(td(hours=3, minutes=10)) == 'vor 3 Std.'
     assert app_module.alter_text(td(hours=30)) == 'vor 1 Tag'
     assert app_module.alter_text(td(days=4)) == 'vor 4 Tagen'
+
+
+def test_pdf_jetzt_meldet_backup_ssd(client, tmp_path, monkeypatch):
+    erzeugt = []
+    def aufraeumen(data):
+        for name in erzeugt:
+            for ordner in (app_module.app.static_folder, str(tmp_path)):
+                pfad = os.path.join(ordner, name)
+                if os.path.exists(pfad):
+                    os.remove(pfad)
+    # Keine SSD eingerichtet
+    monkeypatch.setattr(app_module, 'BACKUP_DIR', None)
+    data = client.post('/generate_pdf_now').get_json()
+    erzeugt.append(data['filename'])
+    assert data['extern'] is None
+    # SSD nicht erreichbar
+    monkeypatch.setattr(app_module, 'BACKUP_DIR', str(tmp_path / 'fehlt'))
+    data = client.post('/generate_pdf_now').get_json()
+    assert data['extern'] is False and 'nicht erreichbar' in data['extern_error']
+    # SSD da
+    monkeypatch.setattr(app_module, 'BACKUP_DIR', str(tmp_path))
+    data = client.post('/generate_pdf_now').get_json()
+    assert data['extern'] is True and (tmp_path / data['filename']).exists()
+    aufraeumen(data)
