@@ -973,6 +973,24 @@
         };
     })();
 
+    // Rückmeldung nach "Jetzt PDF erzeugen": ob das PDF auch auf der
+    // Backup-SSD liegt. Schreibt den Text in das übergebene Element.
+    window.aePdfSsdHinweis = function (el, data) {
+        if (!el) return;
+        el.className = 'small mt-2 fw-semibold';
+        if (data.extern === true) {
+            el.textContent = 'PDF erstellt und auf die Backup-SSD kopiert.';
+            el.classList.add('text-success');
+        } else if (data.extern === false) {
+            el.textContent = 'PDF erstellt, aber nicht auf die Backup-SSD kopiert: ' +
+                (data.extern_error || 'unbekannter Fehler') + '.';
+            el.classList.add('text-danger');
+        } else {
+            el.textContent = 'PDF erstellt (keine Backup-SSD eingerichtet).';
+            el.classList.add('text-body-secondary');
+        }
+    };
+
     // Reinigungsmodus: 30 Sekunden lang schluckt ein schwarzer Vorhang jede
     // Beruehrung und jeden Tastendruck. Kein Knopf zum vorzeitigen Beenden,
     // den wuerde man beim Wischen treffen. Liegt am Ende noch ein Finger auf

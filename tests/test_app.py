@@ -981,3 +981,42 @@ def test_alter_text():
     assert app_module.alter_text(td(hours=3, minutes=10)) == 'vor 3 Std.'
     assert app_module.alter_text(td(hours=30)) == 'vor 1 Tag'
     assert app_module.alter_text(td(days=4)) == 'vor 4 Tagen'
+
+
+def test_pdf_jetzt_meldet_backup_ssd(client, tmp_path, monkeypatch):
+    erzeugt = []
+    def aufraeumen(data):
+        for name in erzeugt:
+            for ordner in (app_module.app.static_folder, str(tmp_path)):
+                pfad = os.path.join(ordner, name)
+                if os.path.exists(pfad):
+                    os.remove(pfad)
+    # Keine SSD eingerichtet
+    monkeypatch.setattr(app_module, 'BACKUP_DIR', None)
+    data = client.post('/generate_pdf_now').get_json()
+    erzeugt.append(data['filename'])
+    assert data['extern'] is None
+    # SSD nicht erreichbar
+    monkeypatch.setattr(app_module, 'BACKUP_DIR', str(tmp_path / 'fehlt'))
+    data = client.post('/generate_pdf_now').get_json()
+    assert data['extern'] is False and 'nicht erreichbar' in data['extern_error']
+    # SSD da
+    monkeypatch.setattr(app_module, 'BACKUP_DIR', str(tmp_path))
+    data = client.post('/generate_pdf_now').get_json()
+    assert data['extern'] is True and (tmp_path / data['filename']).exists()
+    aufraeumen(data)
+
+
+def test_papierkorb_leeren_nur_angemeldet(client):
+    for ae in ('7401', '7402'):
+        create_schein(client, ae)
+    for s in client.get('/scheine').get_json():
+        client.delete(f"/delete/{s['id']}")
+    assert len(papierkorb_ids()) == 2
+    assert client.post('/papierkorb/leeren').status_code in (302, 401, 403)
+    assert len(papierkorb_ids()) == 2
+    login(client)
+    assert 'Papierkorb leeren' in client.get('/einstellungen').get_data(as_text=True)
+    resp = client.post('/papierkorb/leeren')
+    assert resp.status_code == 200 and resp.get_json()['anzahl'] == 2
+    assert papierkorb_ids() == []

@@ -28,6 +28,8 @@
         </div>
     </div>
 
+    <div id="pdfSsdHinweis" class="small"></div>
+
     <!-- Kleine Statistik, bewusst unauffällig -->
     <div id="statistik" class="small text-body-secondary mb-3"></div>
 
@@ -344,6 +346,7 @@ document.getElementById('generatePdfBtn').addEventListener('click', function() {
             downloadBtn.style.display = 'inline-block';
 
             btn.innerHTML = '<span class="ae-ico me-2" style="--icon: url(/static/haekchen.svg)"></span> Fertig!';
+            window.aePdfSsdHinweis(document.getElementById('pdfSsdHinweis'), data);
 
             setTimeout(() => {
                 btn.innerHTML = originalText;

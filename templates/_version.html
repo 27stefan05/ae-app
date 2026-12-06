@@ -6,4 +6,19 @@
     <span>·</span>
     <span>Version {{ version.version or 'unbekannt' }}{% if version.commit %} ({{ version.commit }}){% endif %}</span>
     {% if version.aktualisiert %}<span>·</span><span>letztes Update {{ version.aktualisiert }}</span>{% endif %}
+    <span>·</span><span id="kioskUhr"></span>
 </div>
+<script>
+// Datum und Uhrzeit des Kiosks (zum Vergleich mit dem Handy, die Uhr läuft ohne Netz frei).
+(function () {
+    var el = document.getElementById('kioskUhr');
+    function zwei(n) { return (n < 10 ? '0' : '') + n; }
+    function zeigen() {
+        var d = new Date();
+        el.textContent = zwei(d.getDate()) + '.' + zwei(d.getMonth() + 1) + '.' + d.getFullYear() + ' ' +
+            zwei(d.getHours()) + ':' + zwei(d.getMinutes()) + ':' + zwei(d.getSeconds());
+    }
+    zeigen();
+    setInterval(zeigen, 1000);
+})();
+</script>

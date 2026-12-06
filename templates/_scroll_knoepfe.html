@@ -11,14 +11,19 @@
         z-index: 1015;
         transform: translateX(-50%);
         display: flex;
-        gap: 12px;
         pointer-events: none;
     }
+    /* Ein- und Ausblenden weich: Der Knopf klappt in der Breite auf und
+       blendet ein, der andere gleitet dabei mit, statt zu springen. */
     .more-below {
-        display: none;
+        display: flex;
         align-items: center;
         gap: 8px;
-        padding: 10px 22px;
+        max-width: 0;
+        margin: 0;
+        padding: 10px 0;
+        overflow: hidden;
+        white-space: nowrap;
         border: none;
         border-radius: 999px;
         background: #0476D9;
@@ -26,14 +31,21 @@
         font-weight: 600;
         font-size: 1.1rem;
         box-shadow: 0 4px 16px rgba(0, 0, 0, .3);
+        opacity: 0;
+        transform: translateY(12px) scale(.9);
         pointer-events: none;
+        transition: max-width .3s ease, padding .3s ease, margin .3s ease,
+                    opacity .25s ease, transform .3s ease;
     }
     .more-below.show {
-        display: flex;
+        max-width: 240px;
+        margin: 0 6px;
+        padding: 10px 22px;
         opacity: .92;
+        transform: none;
         pointer-events: auto;
     }
-    .more-below .bi { font-size: 1.4rem; }
+    .more-below .ae-ico { flex-shrink: 0; }
 </style>
 
 <div class="scroll-buttons">

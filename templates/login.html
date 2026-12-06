@@ -3,44 +3,45 @@
 {% block title %}Login{% endblock %}
 
 {% block content %}
+<style>
+    /* Anmeldung im Stil der Dialogfenster: runde Karte, Symbol, große Felder. */
+    .login-karte {
+        width: 100%;
+        max-width: 480px;
+        border: 0;
+        border-radius: 20px;
+        box-shadow: 0 16px 48px rgba(0, 0, 0, .18);
+    }
+    .login-karte .form-control { font-size: 1.25rem; padding: .8rem 1rem; }
+    .login-karte .btn { min-height: 58px; font-size: 1.15rem; font-weight: 600; border-radius: 12px; }
+</style>
+
 <div class="container d-flex justify-content-center py-5">
-    <div class="card shadow-sm" style="width: 100%; max-width: 400px;">
-        
-        <!-- Header -->
-        <div class="card-header text-center" style="background-color: #0476D9; color: white;">
-            <h5 class="mb-0">Anmeldung</h5>
-        </div>
-        
-        <div class="card-body">
+    <div class="card login-karte">
+        <div class="card-body p-4">
+            <div class="d-flex align-items-center gap-3 mb-4">
+                <span class="dlg-icon dlg-primary" aria-hidden="true"><span class="ae-ico" style="--icon: url(/static/schloss.svg)"></span></span>
+                <div>
+                    <h5 class="modal-title mb-0">Anmeldung</h5>
+                    <div class="text-body-secondary small">für die Einstellungen</div>
+                </div>
+            </div>
+
             <form method="POST" action="/login">
-                <div class="mb-3">
-                    <label class="form-label">Passwort</label>
-                    <input type="password" name="password" class="form-control form-control-lg" 
-                           placeholder="Passwort eingeben" required autofocus>
-                </div>
-                
+                <label class="form-label fw-semibold" for="loginPasswort">Passwort</label>
+                <input type="password" id="loginPasswort" name="password" class="form-control mb-3"
+                       placeholder="Passwort eingeben" required autofocus>
+
                 {% if request.args.get('timeout') %}
-                <div class="alert alert-warning py-2 mb-3">
-                    Sitzung abgelaufen. Bitte erneut anmelden.
-                </div>
+                <div class="alert alert-warning py-2 mb-3">Sitzung abgelaufen. Bitte erneut anmelden.</div>
+                {% endif %}
+                {% if error %}
+                <div class="alert alert-danger py-2 mb-3">{{ error }}</div>
                 {% endif %}
 
-                {% if error %}
-                <div class="alert alert-danger py-2 mb-3">
-                    {{ error }}
-                </div>
-                {% endif %}
-                
-                <div class="d-grid gap-2">
-                    <button type="submit" class="btn btn-lg" 
-                            style="background-color: #0476D9; color: white; border: none;">
-                        Anmelden
-                    </button>
-                    
-                    <!-- Abbrechen Button -->
-                    <a href="/" class="btn btn-outline-secondary btn-lg">
-                        Abbrechen
-                    </a>
+                <div class="d-flex gap-3">
+                    <a href="/" class="btn btn-secondary flex-fill">Abbrechen</a>
+                    <button type="submit" class="btn btn-primary flex-fill">Anmelden</button>
                 </div>
             </form>
         </div>
