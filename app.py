@@ -688,6 +688,18 @@ def papierkorb_anzahl():
     return Papierkorb.query.count()
 
 
+@app.route('/papierkorb/leeren', methods=['POST'])
+def papierkorb_leeren():
+    """Alle Einträge endgültig löschen. Nur angemeldet (Einstellungen)."""
+    guard = require_login()
+    if guard:
+        return guard
+    with schein_lock:
+        anzahl = Papierkorb.query.delete()
+        db.session.commit()
+    return jsonify({'message': 'Papierkorb geleert', 'anzahl': anzahl})
+
+
 @app.route('/papierkorb')
 def papierkorb_seite():
     # Ohne Passwort, erreichbar ueber den Knopf auf Anmeldeseite und Einstellungen.

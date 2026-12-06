@@ -1005,3 +1005,18 @@ def test_pdf_jetzt_meldet_backup_ssd(client, tmp_path, monkeypatch):
     data = client.post('/generate_pdf_now').get_json()
     assert data['extern'] is True and (tmp_path / data['filename']).exists()
     aufraeumen(data)
+
+
+def test_papierkorb_leeren_nur_angemeldet(client):
+    for ae in ('7401', '7402'):
+        create_schein(client, ae)
+    for s in client.get('/scheine').get_json():
+        client.delete(f"/delete/{s['id']}")
+    assert len(papierkorb_ids()) == 2
+    assert client.post('/papierkorb/leeren').status_code in (302, 401, 403)
+    assert len(papierkorb_ids()) == 2
+    login(client)
+    assert 'Papierkorb leeren' in client.get('/einstellungen').get_data(as_text=True)
+    resp = client.post('/papierkorb/leeren')
+    assert resp.status_code == 200 and resp.get_json()['anzahl'] == 2
+    assert papierkorb_ids() == []
