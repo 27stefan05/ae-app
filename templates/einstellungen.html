@@ -96,7 +96,12 @@
                     <form method="POST" enctype="multipart/form-data" class="mb-4">
                         <label class="form-label">Orte aus .txt importieren</label>
                         <div class="input-group">
-                            <input type="file" name="orte_file" class="form-control" accept=".txt">
+                            <!-- Eigener Knopf: der Browser schreibt sonst englisch "Choose File" -->
+                            <label class="btn btn-outline-primary mb-0" for="orte_file">
+                                <span class="ae-ico me-1" style="--icon: url(/static/plus.svg)" aria-hidden="true"></span> Datei wählen …
+                            </label>
+                            <input type="file" id="orte_file" name="orte_file" class="d-none" accept=".txt" data-dateiname="orte_fileName">
+                            <span class="form-control text-body-secondary text-truncate" id="orte_fileName">keine Datei gewählt</span>
                             <button type="submit" class="btn btn-success">Importieren</button>
                         </div>
                     </form>
@@ -134,7 +139,12 @@
                     <form method="POST" enctype="multipart/form-data" class="mb-4">
                         <label class="form-label">Firmen aus .txt importieren</label>
                         <div class="input-group">
-                            <input type="file" name="firmen_file" class="form-control" accept=".txt">
+                            <!-- Eigener Knopf: der Browser schreibt sonst englisch "Choose File" -->
+                            <label class="btn btn-outline-primary mb-0" for="firmen_file">
+                                <span class="ae-ico me-1" style="--icon: url(/static/plus.svg)" aria-hidden="true"></span> Datei wählen …
+                            </label>
+                            <input type="file" id="firmen_file" name="firmen_file" class="d-none" accept=".txt" data-dateiname="firmen_fileName">
+                            <span class="form-control text-body-secondary text-truncate" id="firmen_fileName">keine Datei gewählt</span>
                             <button type="submit" class="btn btn-success">Importieren</button>
                         </div>
                     </form>
@@ -483,6 +493,17 @@ document.getElementById('backupNowBtn').addEventListener('click', function() {
         .finally(() => {
             btn.disabled = false;
         });
+});
+</script>
+<script>
+// Gewählten Dateinamen neben "Datei wählen …" anzeigen.
+document.querySelectorAll('input[type=file][data-dateiname]').forEach(function (input) {
+    input.addEventListener('change', function () {
+        var feld = document.getElementById(input.dataset.dateiname);
+        var datei = input.files && input.files[0];
+        feld.textContent = datei ? datei.name : 'keine Datei gewählt';
+        feld.classList.toggle('text-body-secondary', !datei);
+    });
 });
 </script>
 {% endblock %}

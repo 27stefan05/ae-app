@@ -2,9 +2,8 @@
    Eigene Seite /papierkorb, ohne Passwort. #}
     <!-- Papierkorb: gelöschte Scheine der letzten Tage -->
     <div class="card mb-4">
-        <div class="card-header bg-light d-flex justify-content-between align-items-center">
-            <h6 class="mb-0"><span class="ae-ico me-2" style="--icon: url(/static/muell.svg)" aria-hidden="true"></span>Papierkorb</h6>
-            <span class="text-body-secondary small">gelöschte Scheine der letzten {{ papierkorb_tage }} Tage</span>
+        <div class="card-header bg-light">
+            <span class="text-body-secondary small">Gelöschte Scheine der letzten {{ papierkorb_tage }} Tage. Wiederherstellen legt sie wieder an.</span>
         </div>
         <div class="list-group list-group-flush" id="papierkorbListe">
             {% for e in papierkorb %}
