@@ -305,7 +305,8 @@
             text-align: left;
         }
         .theme-toggle #themeHint,
-        .theme-toggle #cleanHint {
+        .theme-toggle #cleanHint,
+        .theme-toggle .theme-hint {
             font-size: 0.72rem;
             font-weight: 500;
             opacity: 0.85;
@@ -314,6 +315,16 @@
         .theme-toggle:focus-visible {
             background: rgba(255,255,255,.24);
             color: white;
+        }
+        /* Notfall-Knopf: rot gefuellt, damit man ihn sofort findet. */
+        .theme-toggle.notfall-toggle {
+            background: #dc3545;
+            border-color: white;
+        }
+        .theme-toggle.notfall-toggle:hover,
+        .theme-toggle.notfall-toggle:focus-visible,
+        .theme-toggle.notfall-toggle.active {
+            background: #b02a37;
         }
 
         /* Reinigungsmodus: schwarzer Bildschirm, faengt 30 s lang jede
@@ -670,6 +681,13 @@
                 <span class="fw-bold" style="font-size: 1.65rem; color: white;">Arbeitsschein Verwaltung</span>
             </div>
             <div class="d-flex align-items-center gap-2">
+                <a href="/notfall" id="notfallButton" class="theme-toggle notfall-toggle text-decoration-none {% if request.path == '/notfall' %}active{% endif %}" aria-label="Notfallliste: wer arbeitet gerade wo">
+                    <span class="ae-ico theme-ico" style="--icon: url(/static/warnung.svg)" aria-hidden="true"></span>
+                    <span class="theme-text">
+                        <span class="theme-main">Notfall</span>
+                        <span class="theme-hint">Wer ist wo?</span>
+                    </span>
+                </a>
                 <button type="button" id="cleanButton" class="theme-toggle" aria-label="Reinigungsmodus: Touch für 30 Sekunden sperren">
                     <span class="ae-ico theme-ico" style="--icon: url(/static/reinigen.svg)" aria-hidden="true"></span>
                     <span class="theme-text">

@@ -4,6 +4,22 @@
 
 {% block extra_css %}
 <style>
+    /* Kopfzeile je Ort über den Karten */
+    .ort-kopf {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 12px;
+        margin: 18px 2px 8px;
+        padding-bottom: 4px;
+        border-bottom: 2px solid #0476D9;
+    }
+    .ort-kopf:first-child { margin-top: 0; }
+    .ort-kopf .ort-name { font-size: 1.2rem; font-weight: 700; color: #0476D9; }
+    .ort-kopf .ort-zahl { font-size: .95rem; color: var(--bs-secondary-color); white-space: nowrap; }
+    [data-bs-theme="dark"] .ort-kopf { border-bottom-color: #4da3ff; }
+    [data-bs-theme="dark"] .ort-kopf .ort-name { color: #4da3ff; }
+
     /* Fenster "Neuer Schein" auf der Startseite */
     .ae-dialog-nummer {
         font-size: 2rem;
@@ -254,6 +270,33 @@ function groupByAe(scheine) {
     return groups;
 }
 
+// Scheine nach Ort, Orte natürlich sortiert (Block 2 vor Block 10),
+// "Ohne Ort" zuletzt. Innerhalb des Orts sortiert groupByAe (neueste zuerst).
+function groupByOrt(scheine) {
+    const byOrt = new Map();
+    scheine.forEach(s => {
+        const ort = String(s.ort || '').trim();
+        if (!byOrt.has(ort)) byOrt.set(ort, []);
+        byOrt.get(ort).push(s);
+    });
+    return Array.from(byOrt.keys())
+        .sort((a, b) => {
+            if (!a || !b) return a ? -1 : (b ? 1 : 0);
+            return a.localeCompare(b, 'de', { numeric: true, sensitivity: 'base' });
+        })
+        .map(ort => ({ ort: ort, scheine: byOrt.get(ort) }));
+}
+
+function ortKopfHtml(ort, scheine) {
+    const personen = scheine.reduce((sum, s) => sum + (parseInt(s.personen, 10) || 0), 0);
+    const n = scheine.length;
+    return `
+    <div class="ort-kopf">
+        <span class="ort-name">${ort ? escapeHtml(ort) : 'Ohne Ort'}</span>
+        <span class="ort-zahl">${n} ${n === 1 ? 'Schein' : 'Scheine'} · ${personen} ${personen === 1 ? 'Person' : 'Personen'}</span>
+    </div>`;
+}
+
 function isActive(s) {
     return s.status === 'ausgegeben' || s.status === 'in arbeit';
 }
@@ -368,11 +411,16 @@ function renderScheineListe(filteredScheine) {
         return;
     }
 
-    // Vorgänge einer AE-Nummer als eine Karte (Baum), einzelne wie bisher.
-    const html = groupByAe(filteredScheine).map((group, index) => {
-        const color = uniperColors[index % uniperColors.length];
-        return group.length === 1 ? renderEinzelKarte(group[0], color) : renderGruppenKarte(group, color);
-    }).join('');
+    // Nach Ort gruppiert, je Ort eine Kopfzeile. Darunter die Vorgänge einer
+    // AE-Nummer als eine Karte (Baum), einzelne wie bisher. Die Farben laufen
+    // über alle Orte weiter, damit Nachbarn nie gleich aussehen.
+    let farbe = 0;
+    const html = groupByOrt(filteredScheine).map(o =>
+        ortKopfHtml(o.ort, o.scheine) + groupByAe(o.scheine).map(group => {
+            const color = uniperColors[farbe++ % uniperColors.length];
+            return group.length === 1 ? renderEinzelKarte(group[0], color) : renderGruppenKarte(group, color);
+        }).join('')
+    ).join('');
 
     container.innerHTML = html;
 }
