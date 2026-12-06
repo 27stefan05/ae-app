@@ -131,7 +131,7 @@
         function hint(state) {
             if (!state.manual) return 'automatisch';
             var when = state.until;
-            return 'manuell bis ' + pad(when.getHours()) + ':' + pad(when.getMinutes());
+            return 'bis ' + pad(when.getHours()) + ':' + pad(when.getMinutes());
         }
 
         return {
@@ -205,6 +205,15 @@
         
         .top-navbar {
             background-color: #0476D9;
+            color: white;
+        }
+        /* Kopfzeile bleibt einzeilig: Werden die Knoepfe breiter (z. B.
+           "Hell, bis 16:18" im dunklen Modus oder eine breitere
+           Schrift am Kiosk), wird der Titel kleiner statt umzubrechen. */
+        .kopf-titel { min-width: 0; }
+        .kopf-titel span {
+            font-size: 1.65rem;
+            line-height: 1.1;
             color: white;
         }
         
@@ -283,9 +292,9 @@
             display: inline-flex;
             flex-direction: row;
             align-items: center;
-            gap: 10px;
+            gap: 8px;
             min-height: 48px;
-            padding: 6px 16px 6px 12px;
+            padding: 6px 14px 6px 10px;
             border-radius: 999px;
             border: 2px solid rgba(255,255,255,.75);
             background: rgba(255,255,255,.12);
@@ -675,12 +684,12 @@
 
     <!-- Durchgängiger blauer Header -->
     <nav class="navbar top-navbar px-4 py-3">
-        <div class="container-fluid">
-            <div class="d-flex align-items-center">
+        <div class="container-fluid flex-nowrap gap-3">
+            <div class="d-flex align-items-center kopf-titel">
                 <img src="/static/logo.png" alt="Uniper Logo" height="48" class="me-3">
-                <span class="fw-bold" style="font-size: 1.65rem; color: white;">Arbeitsschein Verwaltung</span>
+                <span class="fw-bold">Arbeitsschein Verwaltung</span>
             </div>
-            <div class="d-flex align-items-center gap-2">
+            <div class="d-flex align-items-center gap-2 flex-shrink-0">
                 <a href="/notfall" id="notfallButton" class="theme-toggle notfall-toggle text-decoration-none {% if request.path == '/notfall' %}active{% endif %}" aria-label="Notfallliste: wer arbeitet gerade wo">
                     <span class="ae-ico theme-ico" style="--icon: url(/static/warnung.svg)" aria-hidden="true"></span>
                     <span class="theme-text">
