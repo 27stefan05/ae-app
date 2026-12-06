@@ -264,7 +264,20 @@ document.getElementById('scheineListe').addEventListener('click', function(e) {
         const card = e.target.closest('.ae-card');
         if (!card) return;
         const ae = card.dataset.ae;
-        if (card.classList.toggle('open')) openAe.add(ae); else openAe.delete(ae);
+        if (card.classList.toggle('open')) {
+            openAe.add(ae);
+            // Nach einer Minute wieder zu, außer die AE ist gerade gesucht.
+            window.aeSpaeterZuklappen(ae, () => {
+                openAe.delete(ae);
+                if (isOpen(ae)) return;
+                document.querySelectorAll('.ae-card').forEach(c => {
+                    if (c.dataset.ae === ae) c.classList.remove('open');
+                });
+            });
+        } else {
+            openAe.delete(ae);
+            window.aeSpaeterZuklappen(ae, null);
+        }
         return;
     }
     const id = btn.closest('[data-id]').dataset.id;
