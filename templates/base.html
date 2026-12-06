@@ -957,6 +957,22 @@
         }, 60000);
     })();
 
+    // Von Hand aufgeklappte Karten (Startseite, Übersicht) nach einer Minute
+    // wieder zuklappen. zuklappen() entscheidet selbst, ob die Karte zu geht
+    // (bei einer Suche bleiben die Treffer offen).
+    window.aeSpaeterZuklappen = (function () {
+        var ZUKLAPPEN_MS = 60000;
+        var timer = {};
+        return function (ae, zuklappen) {
+            clearTimeout(timer[ae]);
+            if (!zuklappen) { delete timer[ae]; return; }   // von Hand zugeklappt
+            timer[ae] = setTimeout(function () {
+                delete timer[ae];
+                zuklappen();
+            }, ZUKLAPPEN_MS);
+        };
+    })();
+
     // Reinigungsmodus: 30 Sekunden lang schluckt ein schwarzer Vorhang jede
     // Beruehrung und jeden Tastendruck. Kein Knopf zum vorzeitigen Beenden,
     // den wuerde man beim Wischen treffen. Liegt am Ende noch ein Finger auf
