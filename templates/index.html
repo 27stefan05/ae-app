@@ -197,19 +197,20 @@
 <script>
 // Uniper Farben
 // Kartenfarben aus dem Uniper-Styleguide (Primär-, Sekundär- und Akzentfarben),
-// nur Töne, auf denen weiße Schrift gut lesbar ist. Reihenfolge so, dass
-// benachbarte Karten deutlich verschieden sind.
+// nur Töne, auf denen weiße Schrift gut lesbar ist. Reihenfolge: Nachbarn immer
+// aus verschiedenen Farbfamilien, gleiche Familien (Blau, Lila, Grün, Braun)
+// stehen 4 Plätze auseinander, damit ähnliche Töne nie nah beieinander liegen.
 const uniperColors = [
     '#0476D9', // Uniper-Blue
+    '#ee7203', // Orange
     '#5f2176', // Purple
     '#007335', // Green
-    '#ee7203', // Orange
     '#00304f', // Dark Blue 2
-    '#572713', // Brown
-    '#005584', // Dark Blue 1
+    '#754733', // Light Brown 4
     '#7a458b', // Light Purple 4
     '#408a53', // Light Green 4
-    '#754733'  // Light Brown 4
+    '#005584', // Dark Blue 1
+    '#572713'  // Brown
 ];
 
 let allScheine = [];
