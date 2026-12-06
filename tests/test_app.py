@@ -1020,3 +1020,43 @@ def test_papierkorb_leeren_nur_angemeldet(client):
     resp = client.post('/papierkorb/leeren')
     assert resp.status_code == 200 and resp.get_json()['anzahl'] == 2
     assert papierkorb_ids() == []
+
+
+def test_notfall_ohne_login_nach_ort_und_summen(client):
+    create_schein(client, '100', ort='Block 10', personen='3', telefonnummer='0171 111')
+    create_schein(client, '101', ort='Block 2', personen='2', firma='Muster GmbH')
+    create_schein(client, '102', ort='Block 2', personen='4')
+    create_schein(client, '103', ort='', personen='1')
+    create_schein(client, '104', ort='Block 2', personen='9')
+    # Unterbrochene Scheine gehören nicht auf die Notfallliste.
+    with app_module.app.app_context():
+        weg = app_module.Arbeitsschein.query.filter_by(ae_nummer='104').first().id
+    client.put(f'/status/{weg}', json={'status': 'zurueckgegeben'})
+
+    with app_module.app.app_context():
+        daten = app_module.notfall_daten()
+    assert [g['ort'] for g in daten['gruppen']] == ['Block 2', 'Block 10', 'Ohne Ort']
+    assert [g['personen'] for g in daten['gruppen']] == [6, 3, 1]
+    assert daten['scheine'] == 4
+    assert daten['personen'] == 10
+
+    resp = client.get('/notfall')
+    assert resp.status_code == 200
+    html = resp.get_data(as_text=True)
+    assert 'Aktuell 10 Personen' in html
+    assert 'auf 4 Scheinen' in html
+    assert '0171 111' in html
+    assert 'Muster GmbH' in html
+    assert '>104<' not in html
+
+
+def test_notfall_knopf_in_kopfzeile(client):
+    for pfad in ('/', '/uebersicht', '/login'):
+        html = client.get(pfad).get_data(as_text=True)
+        assert 'href="/notfall"' in html, pfad
+
+
+def test_notfall_leer(client):
+    html = client.get('/notfall').get_data(as_text=True)
+    assert 'Aktuell 0 Personen auf 0 Scheinen' in ' '.join(html.split())
+    assert 'kein Arbeitsschein ausgegeben' in html
