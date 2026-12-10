@@ -256,6 +256,24 @@ function schichtFarbeLaden() {
 schichtFarbeLaden();
 setInterval(schichtFarbeLaden, 60000);
 
+// Nach 5 Minuten ohne Bedienung wieder nach oben scrollen, damit der Kiosk
+// immer mit dem Anfang der Liste dasteht. Offene Fenster bleiben unberührt.
+(function () {
+    const RUHE_MS = 5 * 60 * 1000;
+    let timer = null;
+    function nachOben() {
+        if (document.querySelector('.modal.show')) { neuStarten(); return; }
+        if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    function neuStarten() {
+        clearTimeout(timer);
+        timer = setTimeout(nachOben, RUHE_MS);
+    }
+    ['pointerdown', 'touchstart', 'wheel', 'keydown'].forEach(ev =>
+        window.addEventListener(ev, neuStarten, { passive: true }));
+    neuStarten();
+})();
+
 function loadAllScheine() {
     return fetch('/scheine')
         .then(res => res.json())
