@@ -12,12 +12,12 @@
         gap: 12px;
         margin: 18px 2px 8px;
         padding-bottom: 4px;
-        border-bottom: 2px solid #0476D9;
+        /* Linie in der Farbe der Schichtgruppe, die gerade Dienst hat (/schicht). */
+        border-bottom: 3px solid var(--schicht-farbe, #0476D9);
     }
     .ort-kopf:first-child { margin-top: 0; }
     .ort-kopf .ort-name { font-size: 1.2rem; font-weight: 700; color: #0476D9; }
     .ort-kopf .ort-zahl { font-size: .95rem; color: var(--bs-secondary-color); white-space: nowrap; }
-    [data-bs-theme="dark"] .ort-kopf { border-bottom-color: #4da3ff; }
     [data-bs-theme="dark"] .ort-kopf .ort-name { color: #4da3ff; }
 
     /* Fenster "Neuer Schein" auf der Startseite */
@@ -240,6 +240,21 @@ function escapeHtml(value) {
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
 }
+
+// Linie unter den Orten in der Farbe der aktuellen Schichtgruppe.
+function schichtFarbeLaden() {
+    fetch('/schicht')
+        .then(res => res.json())
+        .then(s => {
+            const liste = document.getElementById('scheineListe');
+            liste.style.setProperty('--schicht-farbe', s.hex);
+            liste.dataset.schicht = s.gruppe;
+            liste.title = `${s.name} (${s.farbe}) hat Dienst`;
+        })
+        .catch(() => {});
+}
+schichtFarbeLaden();
+setInterval(schichtFarbeLaden, 60000);
 
 function loadAllScheine() {
     return fetch('/scheine')

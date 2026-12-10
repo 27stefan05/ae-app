@@ -1106,3 +1106,38 @@ def test_backup_pruefen_erkennt_kaputte_datei(tmp_path):
     kaputt.write_bytes(b'das ist keine Datenbank' * 100)
     probleme = backup_pruefen.pruefen(str(kaputt), str(tmp_path / 'fehlt.db'), lambda *_: None)
     assert probleme
+
+
+def test_schichtplan_wie_pdf():
+    from datetime import datetime as dt
+    s = app_module.aktuelle_schicht
+    # Do 10.12.2026 (Spalte 25): Früh Grün, Spät Blau, Nacht Gelb.
+    assert s(dt(2026, 12, 10, 6, 0))['gruppe'] == 4
+    assert s(dt(2026, 12, 10, 13, 59))['gruppe'] == 4
+    assert s(dt(2026, 12, 10, 14, 0))['gruppe'] == 1
+    assert s(dt(2026, 12, 10, 22, 0))['gruppe'] == 2
+    assert s(dt(2026, 12, 11, 5, 59))['gruppe'] == 2   # Nacht vom Vortag
+    # Do 01.01.2026 (Spalte 18): Früh Rot.
+    assert s(dt(2026, 1, 1, 8, 0))['farbe'] == 'Rot'
+    # Mo 12.01.2026 (Spalte 1): Früh Gelb, Spät Rot, Nacht Grün.
+    assert [s(dt(2026, 1, 12, h))['gruppe'] for h in (6, 14, 22)] == [2, 3, 4]
+    # Sonntag 12 Stunden, So 18.01.2026 (Spalte 7): 06-18 Grün, 18-06 Gelb.
+    assert s(dt(2026, 1, 18, 17, 59))['gruppe'] == 4
+    assert s(dt(2026, 1, 18, 18, 0))['gruppe'] == 2
+    assert s(dt(2026, 1, 19, 5, 0))['gruppe'] == 2
+    assert s(dt(2026, 1, 19, 6, 0))['gruppe'] == 3   # Mo Spalte 8: Früh Rot
+    # Rhythmus: 28 Tage später gleich, jede Gruppe gleich viele Stunden im Dienst.
+    assert s(dt(2027, 3, 4, 15))['gruppe'] == s(dt(2027, 4, 1, 15))['gruppe']
+    from collections import Counter
+    stunden = Counter()
+    for tag in app_module.SCHICHT_RHYTHMUS:
+        grenzen = [b for b, _ in tag] + [30]
+        for (b, g), ende in zip(tag, grenzen[1:]):
+            stunden[g] += ende - b
+    assert set(stunden.values()) == {168}
+
+
+def test_schicht_route(client):
+    data = client.get('/schicht').get_json()
+    assert data['gruppe'] in (1, 2, 3, 4)
+    assert data['hex'].startswith('#')
