@@ -35,6 +35,14 @@
                 {% if request.args.get('timeout') %}
                 <div class="alert alert-warning py-2 mb-3">Sitzung abgelaufen. Bitte erneut anmelden.</div>
                 {% endif %}
+                {% if kein_passwort %}
+                <div class="alert alert-warning py-2 mb-3">
+                    Es ist noch kein Passwort eingerichtet, deshalb ist keine Anmeldung möglich.
+                    Einrichten an der Konsole (Admin-Benutzer):<br>
+                    <code>cd /opt/ae-app &amp;&amp; sudo -u kwin venv/bin/python hash_password.py</code>,
+                    danach <code>sudo systemctl restart ae-app</code>.
+                </div>
+                {% endif %}
                 {% if error %}
                 <div class="alert alert-danger py-2 mb-3">{{ error }}</div>
                 {% endif %}

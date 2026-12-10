@@ -44,8 +44,19 @@ else:
     with open(secret_key_path, 'w') as f:
         f.write(app.secret_key)
 
+# Login fuer /einstellungen. Ohne gesetzten Hash ist keine Anmeldung moeglich.
+# Das Entwicklerpasswort "test" gilt nur im Debug- und Testbetrieb, nie am Kiosk
+# (Gunicorn), damit niemand vor Ort mit dem Standardpasswort hineinkommt.
 DEFAULT_ADMIN_PASSWORD_HASH = generate_password_hash('test')
-ADMIN_PASSWORD_HASH = os.environ.get('ADMIN_PASSWORD_HASH', DEFAULT_ADMIN_PASSWORD_HASH)
+ADMIN_PASSWORD_HASH = os.environ.get('ADMIN_PASSWORD_HASH') or None
+
+
+def admin_passwort_hash():
+    if ADMIN_PASSWORD_HASH:
+        return ADMIN_PASSWORD_HASH
+    if app.debug or app.testing:
+        return DEFAULT_ADMIN_PASSWORD_HASH
+    return None
 
 db = SQLAlchemy(app)
 migrate = Migrate(app, db)
@@ -934,14 +945,18 @@ def delete_firma(id):
 
 @app.route('/login', methods=['GET', 'POST'])
 def login():
+    kein_passwort = admin_passwort_hash() is None
     if request.method == 'POST':
-        if check_password_hash(ADMIN_PASSWORD_HASH, request.form.get('password', '')):
+        pw_hash = admin_passwort_hash()
+        if pw_hash and check_password_hash(pw_hash, request.form.get('password', '')):
             session['logged_in'] = True
             session['last_activity'] = datetime.now(timezone.utc).isoformat()
             return redirect('/einstellungen')
-        return render_template('login.html', error="Falsches Passwort",
+        return render_template('login.html', error=None if kein_passwort else "Falsches Passwort",
+                               kein_passwort=kein_passwort,
                                papierkorb_anzahl=papierkorb_anzahl(), version=version_info())
-    return render_template('login.html', papierkorb_anzahl=papierkorb_anzahl(), version=version_info())
+    return render_template('login.html', kein_passwort=kein_passwort,
+                           papierkorb_anzahl=papierkorb_anzahl(), version=version_info())
 
 @app.route('/logout')
 def logout():

@@ -84,6 +84,39 @@ sudo bash deploy/backup-ssd.sh
   „Backup-SSD nicht erreichbar“, statt still auf die Systemplatte zu sichern.
 - Zum Schluss startet es die App neu und macht ein Test-Backup.
 
+## Backup prüfen und zurücksichern
+
+Ein Backup ist nur etwas wert, wenn es sich zurückspielen lässt. Prüfen, ohne
+die laufende App anzufassen (z. B. einmal im Monat):
+
+```bash
+cd /opt/ae-app
+sudo -u kwin venv/bin/python backup_pruefen.py
+```
+
+Nimmt das neueste Backup (SSD oder lokal), öffnet eine Kopie davon wie bei
+einer Rücksicherung (Integritätsprüfung, alle Tabellen und Spalten), vergleicht
+die Anzahl der Scheine mit jetzt und zeigt die neuesten Scheine aus dem Backup.
+Ein bestimmtes Backup: Dateipfad anhängen.
+
+Im Notfall einspielen:
+
+```bash
+cd /opt/ae-app
+sudo bash deploy/backup-einspielen.sh /mnt/ae-backup/ae-app/scheine_JJJJ-MM-TT_HHMMSS.db
+```
+
+Prüft das Backup, fragt nach `JA`, stoppt die App, legt die jetzige Datenbank
+als `instance/scheine_vor_ruecksicherung_<Zeit>.db` daneben, spielt das Backup
+ein und startet die App. Zurück zum vorherigen Stand: dasselbe Skript mit der
+`scheine_vor_ruecksicherung_...`-Datei.
+
+## Admin-Passwort
+
+Ohne gesetzten Hash (`ADMIN_PASSWORD_HASH` in `.env`) ist am Kiosk keine
+Anmeldung möglich, die Anmeldeseite zeigt dann, wie man es einrichtet. Das
+Entwicklerpasswort `test` gilt nur im Debug- und Testbetrieb.
+
 ## GRUB-Passwort
 
 Ohne GRUB-Passwort kann jeder mit einer Tastatur beim Start `init=/bin/bash`

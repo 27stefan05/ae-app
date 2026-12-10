@@ -1060,3 +1060,49 @@ def test_notfall_leer(client):
     html = client.get('/notfall').get_data(as_text=True)
     assert 'Aktuell 0 Personen auf 0 Scheinen' in ' '.join(html.split())
     assert 'kein Arbeitsschein ausgegeben' in html
+
+
+def test_login_ohne_passwort_hash_im_kioskbetrieb(client, monkeypatch):
+    # Am Kiosk (kein Debug/Test) gilt das Entwicklerpasswort "test" nicht.
+    monkeypatch.setattr(app_module, 'ADMIN_PASSWORD_HASH', None)
+    monkeypatch.setitem(app_module.app.config, 'TESTING', False)
+    monkeypatch.setattr(app_module.app, 'debug', False)
+    resp = client.post('/login', data={'password': 'test'})
+    assert resp.status_code == 200
+    html = resp.get_data(as_text=True)
+    assert 'kein Passwort eingerichtet' in html
+    assert 'hash_password.py' in html
+    assert client.get('/einstellungen').status_code == 302
+
+
+def test_backup_ruecksicherung(client, tmp_path, monkeypatch, clean_backups):
+    import backup_pruefen
+    create_schein(client, '4711', ort='Block 3')
+    create_schein(client, '4712', ort='Kesselhaus')
+    monkeypatch.setattr(app_module, 'BACKUP_DIR', None)
+    with app_module.app.app_context():
+        backup = app_module.backup_database()['local']
+        live = app_module.get_db_path()
+
+    ausgabe = []
+    assert backup_pruefen.pruefen(backup, live, ausgabe.append) == []
+    text = '\n'.join(ausgabe)
+    assert 'AE 4711' in text and 'AE 4712' in text
+
+    # Wie eine echte Rücksicherung: Backup in eine neue Datenbank kopieren und
+    # mit der App öffnen. Die Scheine müssen wieder da sein.
+    import shutil, sqlite3
+    ziel = tmp_path / 'zurueck.db'
+    shutil.copyfile(backup, ziel)
+    con = sqlite3.connect(ziel)
+    aes = sorted(r[0] for r in con.execute('SELECT ae_nummer FROM arbeitsschein'))
+    con.close()
+    assert aes == ['4711', '4712']
+
+
+def test_backup_pruefen_erkennt_kaputte_datei(tmp_path):
+    import backup_pruefen
+    kaputt = tmp_path / 'scheine_2026-01-01_030000.db'
+    kaputt.write_bytes(b'das ist keine Datenbank' * 100)
+    probleme = backup_pruefen.pruefen(str(kaputt), str(tmp_path / 'fehlt.db'), lambda *_: None)
+    assert probleme
