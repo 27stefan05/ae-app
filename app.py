@@ -81,7 +81,10 @@ class Arbeitsschein(db.Model):
     bemerkung = db.Column(db.String(500), nullable=True)
     vorgang = db.Column(db.Integer, default=10)
 
-    __table_args__ = (db.UniqueConstraint('ae_nummer', 'vorgang', name='_ae_vorgang_uc'),)
+    # AUTOINCREMENT: SQLite vergibt die ID eines gelöschten Scheins sonst neu.
+    # Eine noch offene alte Ansicht könnte dann den falschen Schein ändern.
+    __table_args__ = (db.UniqueConstraint('ae_nummer', 'vorgang', name='_ae_vorgang_uc'),
+                      {'sqlite_autoincrement': True})
 
 class Papierkorb(db.Model):
     """Gelöschte Scheine, 30 Tage lang wiederherstellbar (Einstellungen).
@@ -566,12 +569,24 @@ def change_status(id):
     status = data.get('status')
     if status not in STATUS_VALUES:
         return jsonify({'error': 'Ungültiger Status'}), 400
+    vorher = schein.status
+    if status == vorher:
+        # Doppelt gesendet (z. B. zweimal getippt): Zeiten nicht neu setzen.
+        return jsonify({'message': 'Status unverändert'})
     schein.status = status
-    # Wieder in Arbeit: das alte Rückgabedatum gilt nicht mehr, die Dauer
-    # auf der Karte beginnt neu.
-    schein.rueckgabedatum = datetime.now(timezone.utc) if status in INAKTIV else None
-    if status not in INAKTIV:
-        schein.in_arbeit_seit = datetime.now(timezone.utc)
+    jetzt = datetime.now(timezone.utc)
+    if status in INAKTIV:
+        # Von unterbrochen nach eingezogen (oder umgekehrt) bleibt der
+        # Zeitpunkt, an dem die Arbeit aufgehört hat.
+        if vorher not in INAKTIV or not schein.rueckgabedatum:
+            schein.rueckgabedatum = jetzt
+    else:
+        # Wieder in Arbeit: das alte Rückgabedatum gilt nicht mehr, die Dauer
+        # auf der Karte beginnt neu. Zwischen ausgegeben und in Arbeit läuft
+        # sie weiter.
+        schein.rueckgabedatum = None
+        if vorher in INAKTIV or not schein.in_arbeit_seit:
+            schein.in_arbeit_seit = jetzt
     db.session.commit()
     return jsonify({'message': 'Status geändert'})
 
@@ -1179,6 +1194,7 @@ def copy_pdf_to_backup_dir(filepath):
         app.logger.warning('PDF nicht auf SSD kopiert: %s nicht erreichbar', BACKUP_DIR)
         return {'extern': False, 'extern_error': 'Backup-SSD nicht erreichbar'}
     try:
+        alte_tmp_entfernen(BACKUP_DIR)
         auf_ssd_kopieren(filepath, os.path.join(BACKUP_DIR, os.path.basename(filepath)))
         cleanup_old_pdfs(BACKUP_DIR)
     except OSError as e:
@@ -1199,19 +1215,64 @@ def get_db_path():
     prefix = 'sqlite:///'
     return uri[len(prefix):] if uri.startswith(prefix) else None
 
-def auf_ssd_kopieren(quelle, ziel):
-    """Kopiert auf die Backup-SSD. Zeitstempel und Rechte werden mitgenommen,
-    wenn das Dateisystem es erlaubt: exFAT (für Windows lesbar) kennt keine
-    Linux-Rechte und lehnt chmod ab, das darf das Backup nicht verhindern."""
-    shutil.copyfile(quelle, ziel)
+def datenbank_ok(pfad):
+    """True, wenn die Datei eine vollständige, unbeschädigte SQLite-Datenbank ist."""
     try:
-        shutil.copystat(quelle, ziel)
-    except OSError:
+        con = sqlite3.connect(f'file:{pfad}?mode=ro', uri=True)
         try:
-            st = os.stat(quelle)
-            os.utime(ziel, (st.st_atime, st.st_mtime))
+            return con.execute('PRAGMA integrity_check').fetchone()[0] == 'ok'
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return False
+
+
+def _tmp_entfernen(pfad):
+    try:
+        os.remove(pfad)
+    except OSError:
+        pass
+
+
+def auf_ssd_kopieren(quelle, ziel):
+    """Kopiert auf die Backup-SSD. Erst in eine .tmp-Datei, die geprüft wird
+    (Größe, bei Datenbanken die SQLite-Integrität); nur dann bekommt sie den
+    endgültigen Namen. Wird die SSD beim Kopieren abgezogen, bleibt höchstens
+    eine .tmp-Datei liegen, nie ein halbes Backup mit gültigem Namen.
+    Zeitstempel und Rechte werden mitgenommen, wenn das Dateisystem es
+    erlaubt: exFAT (für Windows lesbar) lehnt chmod ab."""
+    tmp = ziel + '.tmp'
+    try:
+        shutil.copyfile(quelle, tmp)
+        with open(tmp, 'rb') as f:
+            os.fsync(f.fileno())
+        if os.path.getsize(tmp) != os.path.getsize(quelle):
+            raise OSError(f'Kopie auf der SSD unvollständig: {os.path.basename(ziel)}')
+        if ziel.endswith('.db') and not datenbank_ok(tmp):
+            raise OSError(f'Kopie auf der SSD beschädigt: {os.path.basename(ziel)}')
+        try:
+            shutil.copystat(quelle, tmp)
         except OSError:
-            pass
+            try:
+                st = os.stat(quelle)
+                os.utime(tmp, (st.st_atime, st.st_mtime))
+            except OSError:
+                pass
+        os.replace(tmp, ziel)
+    except OSError:
+        _tmp_entfernen(tmp)
+        raise
+
+
+def alte_tmp_entfernen(ordner):
+    """Reste abgebrochener Kopien (*.tmp) wegräumen."""
+    try:
+        namen = os.listdir(ordner)
+    except OSError:
+        return
+    for name in namen:
+        if name.endswith('.tmp') and (name.startswith('scheine_') or name.startswith('uebersicht_')):
+            _tmp_entfernen(os.path.join(ordner, name))
 
 
 def cleanup_old_backups(directory):
@@ -1366,12 +1427,20 @@ def backup_database():
     filename = f"scheine_{datetime.now().strftime('%Y-%m-%d_%H%M%S')}.db"
     local_path = os.path.join(backup_dir, filename)
 
+    # Erst als .tmp schreiben und prüfen, dann umbenennen: ein Absturz mitten
+    # im Backup hinterlässt so nie eine halbe Datei mit gültigem Namen.
+    alte_tmp_entfernen(backup_dir)
+    tmp_path = local_path + '.tmp'
     source = sqlite3.connect(db_path)
-    dest = sqlite3.connect(local_path)
+    dest = sqlite3.connect(tmp_path)
     with dest:
         source.backup(dest)
     source.close()
     dest.close()
+    if not datenbank_ok(tmp_path):
+        _tmp_entfernen(tmp_path)
+        raise RuntimeError('Backup fehlgeschlagen: Kopie der Datenbank ist beschädigt')
+    os.replace(tmp_path, local_path)
     cleanup_old_backups(backup_dir)
 
     external_ok = False
@@ -1379,6 +1448,7 @@ def backup_database():
     if BACKUP_DIR:
         if os.path.isdir(BACKUP_DIR):
             try:
+                alte_tmp_entfernen(BACKUP_DIR)
                 auf_ssd_kopieren(local_path, os.path.join(BACKUP_DIR, filename))
                 cleanup_old_backups(BACKUP_DIR)
                 external_ok = True
@@ -1394,7 +1464,11 @@ def backup_now():
     guard = require_login()
     if guard:
         return guard
-    result = backup_database()
+    try:
+        result = backup_database()
+    except (RuntimeError, sqlite3.Error, OSError) as e:
+        app.logger.exception('Backup fehlgeschlagen')
+        return jsonify({'error': str(e) if isinstance(e, RuntimeError) else 'Backup fehlgeschlagen'}), 500
     if not result['local']:
         return jsonify({'error': 'Backup fehlgeschlagen: Datenbank nicht gefunden'}), 500
     return jsonify({
@@ -1412,9 +1486,57 @@ def spalten_nachruesten():
         db.session.commit()
 
 
+def autoincrement_nachruesten():
+    """Bestehende Datenbanken ohne AUTOINCREMENT umbauen, damit IDs gelöschter
+    Scheine nie neu vergeben werden. Läuft einmal; vorher wird die Datenbank als
+    instance/scheine_vor_id_umbau.db gesichert. Alles in einer Transaktion:
+    scheitert etwas, bleibt die alte Tabelle unverändert."""
+    db_path = get_db_path()
+    if not db_path or not os.path.exists(db_path):
+        return
+    con = sqlite3.connect(db_path)
+    try:
+        zeile = con.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='arbeitsschein'").fetchone()
+    finally:
+        con.close()
+    sql = zeile[0] if zeile else ''
+    if not sql or 'AUTOINCREMENT' in sql.upper():
+        return
+    from sqlalchemy.schema import CreateTable
+    neu = str(CreateTable(Arbeitsschein.__table__).compile(dialect=db.engine.dialect))
+    neu = neu.replace('CREATE TABLE arbeitsschein ', 'CREATE TABLE arbeitsschein_neu ', 1)
+    spalten = ', '.join(c.name for c in Arbeitsschein.__table__.columns)
+
+    sicherung = os.path.join(os.path.dirname(db_path), 'scheine_vor_id_umbau.db')
+    db.session.remove()
+    db.engine.dispose()
+    con = sqlite3.connect(db_path, isolation_level=None)
+    try:
+        if not os.path.exists(sicherung):
+            ziel = sqlite3.connect(sicherung)
+            with ziel:
+                con.backup(ziel)
+            ziel.close()
+        con.execute('BEGIN IMMEDIATE')
+        try:
+            con.execute(neu)
+            con.execute(f'INSERT INTO arbeitsschein_neu ({spalten}) SELECT {spalten} FROM arbeitsschein')
+            con.execute('DROP TABLE arbeitsschein')
+            con.execute('ALTER TABLE arbeitsschein_neu RENAME TO arbeitsschein')
+            con.execute('COMMIT')
+        except Exception:
+            con.execute('ROLLBACK')
+            raise
+    finally:
+        con.close()
+    app.logger.info('Tabelle arbeitsschein auf AUTOINCREMENT umgestellt, Sicherung: %s', sicherung)
+
+
 with app.app_context():
     db.create_all()
     spalten_nachruesten()
+    autoincrement_nachruesten()
 
 # ===================== SCHEDULER =====================
 # Startet den Scheduler-Thread beim Import dieses Moduls. Unter Gunicorn deshalb
