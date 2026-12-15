@@ -61,13 +61,24 @@ def create_schein(client, ae_nummer, vorgang='10', **extra):
     return client.post('/eingabe', data=payload)
 
 
+def statische_datei(client, html, name):
+    """Inhalt einer von der Seite eingebundenen Datei aus static/ (mit ?v=...)."""
+    import re
+    m = re.search(r'/static/' + re.escape(name) + r'\?v=\d+', html)
+    assert m, f'{name} nicht eingebunden'
+    resp = client.get(m.group(0))
+    assert resp.status_code == 200
+    return resp.get_data(as_text=True)
+
+
 def test_index_loads(client):
     body = client.get('/').get_data(as_text=True)
     assert 'id="mappeModal"' in body
     assert 'id="mappeOk"' in body
     assert 'aeShowMappeAfterClose' in body
-    assert 'aeReturnToStart' in body
-    assert 'aeIdleMs = 10 * 60 * 1000' in body
+    js = statische_datei(client, body, 'ae.js')
+    assert 'aeReturnToStart' in js
+    assert 'aeIdleMs = 10 * 60 * 1000' in js
 
 
 def test_create_and_list_schein(client):
@@ -381,14 +392,16 @@ def test_site_coordinates_are_the_default(client):
 def test_dark_mode_toggle_is_on_every_page(client):
     body = client.get("/").get_data(as_text=True)
     assert 'id="themeToggle"' in body
-    assert "ae-theme-override" in body
+    assert "ae-theme-override" in statische_datei(client, body, 'ae-theme.js')
     assert "automatisch" in body
 
 
 def test_theme_nutzt_festen_standort(client):
     body = client.get("/").get_data(as_text=True)
-    assert "var LAT = 48.76071585556061;" in body
-    assert "var LON = 11.502540053417018;" in body
+    assert "lat: 48.76071585556061," in body
+    assert "lon: 11.502540053417018," in body
+    theme = statische_datei(client, body, 'ae-theme.js')
+    assert "var LAT = window.aeConfig.lat;" in theme
     login(client)
     assert 'name="theme_lat"' not in client.get("/einstellungen").get_data(as_text=True)
 
@@ -826,7 +839,8 @@ def test_dauer_einstellungen_speichern(client):
 
 def test_dauer_config_auf_der_startseite(client):
     html = client.get('/').get_data(as_text=True)
-    assert 'window.aeDauer = {"an": true, "gelb": 6, "orange": 10, "rot": 24}' in html
+    assert 'dauer: {"an": true, "gelb": 6, "orange": 10, "rot": 24}' in html
+    assert 'window.aeDauer = window.aeConfig.dauer;' in statische_datei(client, html, 'ae.js')
 
 
 def test_uhr_warnung_wenn_uhr_zurueckspringt(client):
