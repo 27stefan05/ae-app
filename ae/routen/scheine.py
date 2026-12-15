@@ -132,7 +132,7 @@ def eingabe():
 
 @app.route('/edit/<int:id>', methods=['GET', 'POST'])
 def edit(id):
-    schein = Arbeitsschein.query.get_or_404(id)
+    schein = db.get_or_404(Arbeitsschein, id)
 
     if request.method == 'POST':
         data = request.form
@@ -203,7 +203,7 @@ def edit(id):
 
 @app.route('/status/<int:id>', methods=['PUT'])
 def change_status(id):
-    schein = Arbeitsschein.query.get_or_404(id)
+    schein = db.get_or_404(Arbeitsschein, id)
     data = request.get_json(silent=True) or {}
     status = data.get('status')
     if status not in STATUS_VALUES:
