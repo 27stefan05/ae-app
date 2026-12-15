@@ -1,4 +1,5 @@
-# Führt bei jedem Push und Pull Request alle Tests aus.
+# Führt bei jedem Push und Pull Request alle Tests aus, auch die Oberflächentests
+# im Browser (tests/ui).
 name: Tests
 
 on:
@@ -20,7 +21,9 @@ jobs:
           cache: pip
           cache-dependency-path: requirements*.txt
       - name: Abhängigkeiten installieren
-        run: pip install -r requirements-dev.txt
+        run: pip install -r requirements-ui.txt
+      - name: Browser für die Oberflächentests
+        run: python -m playwright install --with-deps chromium
       - name: Tests
         env:
           AE_SCHEDULER: "0"
