@@ -1141,3 +1141,116 @@ def test_schicht_route(client):
     data = client.get('/schicht').get_json()
     assert data['gruppe'] in (1, 2, 3, 4)
     assert data['hex'].startswith('#')
+
+
+# ---- Fehler aus externem Review (Dezember 2026) ----
+
+def test_id_eines_geloeschten_scheins_wird_nicht_neu_vergeben(client):
+    create_schein(client, '111')
+    with app_module.app.app_context():
+        alt = app_module.Arbeitsschein.query.filter_by(ae_nummer='111').first().id
+    assert client.delete(f'/delete/{alt}').status_code == 200
+    create_schein(client, '222')
+    with app_module.app.app_context():
+        neu = app_module.Arbeitsschein.query.filter_by(ae_nummer='222').first().id
+    assert neu != alt
+    # Eine alte Ansicht, die noch die ID von AE 111 hat, ändert nicht AE 222.
+    assert client.put(f'/status/{alt}', json={'status': 'zurueckgegeben'}).status_code == 404
+    with app_module.app.app_context():
+        assert app_module.db.session.get(app_module.Arbeitsschein, neu).status == 'ausgegeben'
+
+
+def test_alte_datenbank_wird_auf_autoincrement_umgebaut(tmp_path, monkeypatch):
+    import sqlite3
+    db_file = tmp_path / 'alt.db'
+    con = sqlite3.connect(db_file)
+    # Schema wie vor dem Umbau (ohne AUTOINCREMENT, in_arbeit_seit nachgerüstet).
+    con.executescript("""
+        CREATE TABLE arbeitsschein (
+            id INTEGER NOT NULL, ae_nummer VARCHAR(20) NOT NULL, personen INTEGER,
+            firma VARCHAR(100), ort VARCHAR(100), telefonnummer VARCHAR(20), fach INTEGER,
+            beschreibung VARCHAR(200), ausgabedatum DATETIME, rueckgabedatum DATETIME,
+            status VARCHAR(20), bemerkung VARCHAR(500), vorgang INTEGER,
+            PRIMARY KEY (id), CONSTRAINT _ae_vorgang_uc UNIQUE (ae_nummer, vorgang));
+        ALTER TABLE arbeitsschein ADD COLUMN in_arbeit_seit DATETIME;
+        INSERT INTO arbeitsschein (id, ae_nummer, vorgang, fach, status, ort)
+            VALUES (1, '111', 10, 1, 'ausgegeben', 'Block 3'), (2, '222', 10, 2, 'ausgegeben', NULL);
+        DELETE FROM arbeitsschein WHERE id = 2;
+    """)
+    con.commit(); con.close()
+
+    with app_module.app.app_context():
+        monkeypatch.setattr(app_module, 'get_db_path', lambda: str(db_file))
+        app_module.autoincrement_nachruesten()
+
+    con = sqlite3.connect(db_file)
+    sql = con.execute("SELECT sql FROM sqlite_master WHERE name='arbeitsschein'").fetchone()[0]
+    assert 'AUTOINCREMENT' in sql.upper()
+    assert con.execute("SELECT ae_nummer, ort FROM arbeitsschein").fetchall() == [('111', 'Block 3')]
+    con.execute("INSERT INTO arbeitsschein (ae_nummer, vorgang) VALUES ('333', 10)")
+    con.execute("INSERT INTO arbeitsschein (ae_nummer, vorgang) VALUES ('444', 10)")
+    ids = [r[0] for r in con.execute("SELECT id FROM arbeitsschein ORDER BY id")]
+    # ID 2 war schon vor dem Umbau frei; ab jetzt merkt sich SQLite die höchste je vergebene ID.
+    assert ids == [1, 2, 3]
+    con.execute("DELETE FROM arbeitsschein WHERE id = 3")
+    con.execute("INSERT INTO arbeitsschein (ae_nummer, vorgang) VALUES ('555', 10)")
+    assert con.execute("SELECT id FROM arbeitsschein WHERE ae_nummer='555'").fetchone()[0] == 4
+    # Eindeutigkeit AE + Vorgang gilt weiter.
+    with pytest.raises(sqlite3.IntegrityError):
+        con.execute("INSERT INTO arbeitsschein (ae_nummer, vorgang) VALUES ('111', 10)")
+    con.close()
+    assert (tmp_path / 'scheine_vor_id_umbau.db').exists()
+
+
+def test_status_doppelt_gesendet_setzt_zeit_nicht_neu(client):
+    create_schein(client, '4711')
+    with app_module.app.app_context():
+        sid = app_module.Arbeitsschein.query.filter_by(ae_nummer='4711').first().id
+    client.put(f'/status/{sid}', json={'status': 'zurueckgegeben'})
+    with app_module.app.app_context():
+        erst = app_module.db.session.get(app_module.Arbeitsschein, sid).rueckgabedatum
+    import time; time.sleep(0.05)
+    assert client.put(f'/status/{sid}', json={'status': 'zurueckgegeben'}).status_code == 200
+    with app_module.app.app_context():
+        assert app_module.db.session.get(app_module.Arbeitsschein, sid).rueckgabedatum == erst
+    # Wieder in Arbeit, dann doppelt: in_arbeit_seit bleibt beim ersten Mal.
+    client.put(f'/status/{sid}', json={'status': 'in arbeit'})
+    with app_module.app.app_context():
+        seit = app_module.db.session.get(app_module.Arbeitsschein, sid).in_arbeit_seit
+    time.sleep(0.05)
+    client.put(f'/status/{sid}', json={'status': 'in arbeit'})
+    with app_module.app.app_context():
+        assert app_module.db.session.get(app_module.Arbeitsschein, sid).in_arbeit_seit == seit
+
+
+def test_abgebrochene_ssd_kopie_hinterlaesst_kein_gueltiges_backup(client, tmp_path, monkeypatch, clean_backups):
+    ssd = tmp_path / 'ssd'
+    ssd.mkdir()
+    monkeypatch.setattr(app_module, 'BACKUP_DIR', str(ssd))
+    create_schein(client, '4711')
+
+    echt = app_module.shutil.copyfile
+
+    def halb_kopieren(quelle, ziel):
+        # SSD wird mitten im Kopieren abgezogen: nur die Hälfte kommt an.
+        with open(quelle, 'rb') as q, open(ziel, 'wb') as z:
+            daten = q.read()
+            z.write(daten[:len(daten) // 2])
+        return ziel
+
+    monkeypatch.setattr(app_module.shutil, 'copyfile', halb_kopieren)
+    with app_module.app.app_context():
+        ergebnis = app_module.backup_database()
+    assert ergebnis['external'] is False
+    assert ergebnis['external_error']
+    assert list(ssd.iterdir()) == []          # keine .db und kein .tmp-Rest
+    with app_module.app.app_context():
+        assert app_module.backup_status()['extern'] is None
+
+    monkeypatch.setattr(app_module.shutil, 'copyfile', echt)
+    with app_module.app.app_context():
+        ergebnis = app_module.backup_database()
+    assert ergebnis['external'] is True
+    dateien = [p.name for p in ssd.iterdir()]
+    assert len(dateien) == 1 and dateien[0].endswith('.db')
+    assert app_module.datenbank_ok(str(ssd / dateien[0]))
