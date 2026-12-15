@@ -50,3 +50,15 @@ def admin_passwort_hash():
 
 db = SQLAlchemy(app)
 migrate = Migrate(app, db)
+
+
+@app.template_global()
+def statisch(name):
+    """Adresse einer Datei aus static/ mit ihrem Änderungsdatum (?v=...).
+    Nach einem Update holt der Kiosk-Browser so sicher die neue Fassung,
+    statt eine alte aus seinem Zwischenspeicher zu nehmen."""
+    try:
+        stand = int(os.path.getmtime(os.path.join(app.static_folder, name)))
+    except OSError:
+        stand = 0
+    return f'/static/{name}?v={stand}'
