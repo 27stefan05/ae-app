@@ -8,6 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault('AE_SCHEDULER', '0')
 
 import app as app_module
+from ae import backup as backup_modul, core, hilfen, migrationen, papierkorb as papierkorb_modul, version as version_modul
 
 
 @pytest.fixture()
@@ -191,7 +192,7 @@ def test_login_wrong_password(client):
 
 def test_login_with_custom_password_hash(client, monkeypatch):
     from werkzeug.security import generate_password_hash
-    monkeypatch.setattr(app_module, 'ADMIN_PASSWORD_HASH', generate_password_hash('geheim123'))
+    monkeypatch.setattr(core, 'ADMIN_PASSWORD_HASH', generate_password_hash('geheim123'))
 
     resp = client.post('/login', data={'password': 'geheim123'})
     assert resp.status_code == 302
@@ -249,7 +250,7 @@ def test_backup_creates_local_file(client, clean_backups):
 def test_backup_copies_to_external_dir_when_set(client, monkeypatch, tmp_path, clean_backups):
     external_dir = tmp_path / "external_ssd"
     external_dir.mkdir()
-    monkeypatch.setattr(app_module, 'BACKUP_DIR', str(external_dir))
+    monkeypatch.setattr(core, 'BACKUP_DIR', str(external_dir))
 
     login(client)
     resp = client.post('/backup_now')
@@ -262,7 +263,7 @@ def test_backup_copies_to_external_dir_when_set(client, monkeypatch, tmp_path, c
 
 
 def test_backup_skips_external_gracefully_when_dir_missing(client, monkeypatch, clean_backups):
-    monkeypatch.setattr(app_module, 'BACKUP_DIR', '/pfad/der/nicht/existiert')
+    monkeypatch.setattr(core, 'BACKUP_DIR', '/pfad/der/nicht/existiert')
 
     login(client)
     resp = client.post('/backup_now')
@@ -359,7 +360,7 @@ def test_generate_pdf_without_request_and_with_umlauts(client):
 
 def test_settings_session_times_out(client, monkeypatch):
     login(client)
-    monkeypatch.setattr(app_module, "SESSION_TIMEOUT_SECONDS", -1)
+    monkeypatch.setattr(hilfen, "SESSION_TIMEOUT_SECONDS", -1)
     resp = client.get("/einstellungen", follow_redirects=False)
     assert resp.status_code == 302
     assert "timeout=1" in resp.headers["Location"]
@@ -470,12 +471,12 @@ def test_restore_expires(client, monkeypatch):
     create_schein(client, '6004')
     schein_id = client.get('/scheine').get_json()[0]['id']
     token = client.delete(f'/delete/{schein_id}').get_json()['undo']
-    monkeypatch.setattr(app_module, 'UNDO_SECONDS', -1)
+    monkeypatch.setattr(papierkorb_modul, 'UNDO_SECONDS', -1)
     assert client.post(f'/restore/{token}').status_code == 410
 
 
 def test_generate_pdf_copies_to_backup_dir(client, tmp_path, monkeypatch):
-    monkeypatch.setattr(app_module, 'BACKUP_DIR', str(tmp_path))
+    monkeypatch.setattr(core, 'BACKUP_DIR', str(tmp_path))
     filename = app_module.generate_pdf()
     try:
         with open(tmp_path / filename, 'rb') as handle:
@@ -487,7 +488,7 @@ def test_generate_pdf_copies_to_backup_dir(client, tmp_path, monkeypatch):
 
 
 def test_generate_pdf_ignores_missing_backup_dir(client, tmp_path, monkeypatch):
-    monkeypatch.setattr(app_module, 'BACKUP_DIR', str(tmp_path / 'fehlt'))
+    monkeypatch.setattr(core, 'BACKUP_DIR', str(tmp_path / 'fehlt'))
     filename = app_module.generate_pdf()
     path = os.path.join(app_module.app.static_folder, filename)
     try:
@@ -675,7 +676,7 @@ def test_aufraeumen_behaelt_immer_die_neuesten(tmp_path, monkeypatch):
         @classmethod
         def now(cls, tz=None):
             return future
-    monkeypatch.setattr(app_module, 'datetime', FakeDatetime)
+    monkeypatch.setattr(backup_modul, 'datetime', FakeDatetime)
     app_module.cleanup_old_backups(str(tmp_path))
     remaining = sorted(p.name for p in tmp_path.iterdir())
     assert len(remaining) == app_module.KEEP_NEWEST_FILES
@@ -747,7 +748,7 @@ def test_papierkorb_wiederherstellen_nach_ablauf_von_rueckgaengig(client, monkey
     create_schein(client, '7002', firma='Alt GmbH', bemerkung='bitte zurück')
     before = client.get('/scheine').get_json()[0]
     token = client.delete(f"/delete/{before['id']}").get_json()['undo']
-    monkeypatch.setattr(app_module, 'UNDO_SECONDS', -1)
+    monkeypatch.setattr(papierkorb_modul, 'UNDO_SECONDS', -1)
     assert client.post(f'/restore/{token}').status_code == 410
 
     eintrag = papierkorb_ids()[0]
@@ -839,13 +840,13 @@ def test_uhr_warnung_wenn_uhr_zurueckspringt(client):
 
 
 def test_backup_status_in_einstellungen(client, clean_backups, monkeypatch, tmp_path):
-    monkeypatch.setattr(app_module, 'BACKUP_DIR', str(tmp_path / 'fehlt'))
+    monkeypatch.setattr(core, 'BACKUP_DIR', str(tmp_path / 'fehlt'))
     login(client)
     html = client.get('/einstellungen').get_data(as_text=True)
     assert 'Backup-SSD ist nicht erreichbar' in html
     ssd = tmp_path / 'ssd'
     ssd.mkdir()
-    monkeypatch.setattr(app_module, 'BACKUP_DIR', str(ssd))
+    monkeypatch.setattr(core, 'BACKUP_DIR', str(ssd))
     with app_module.app.app_context():
         app_module.backup_database()
         status = app_module.backup_status()
@@ -940,7 +941,7 @@ def test_bearbeiten_ohne_haken_feld_laesst_status(client):
 
 
 def test_version_in_einstellungen(client):
-    app_module._version_cache = None
+    version_modul._version_cache = None
     info = app_module.version_info()
     assert set(info) == {'version', 'commit', 'stand', 'aktualisiert'}
     # Auf der Anmeldeseite, ohne Passwort.
@@ -992,16 +993,16 @@ def test_pdf_jetzt_meldet_backup_ssd(client, tmp_path, monkeypatch):
                 if os.path.exists(pfad):
                     os.remove(pfad)
     # Keine SSD eingerichtet
-    monkeypatch.setattr(app_module, 'BACKUP_DIR', None)
+    monkeypatch.setattr(core, 'BACKUP_DIR', None)
     data = client.post('/generate_pdf_now').get_json()
     erzeugt.append(data['filename'])
     assert data['extern'] is None
     # SSD nicht erreichbar
-    monkeypatch.setattr(app_module, 'BACKUP_DIR', str(tmp_path / 'fehlt'))
+    monkeypatch.setattr(core, 'BACKUP_DIR', str(tmp_path / 'fehlt'))
     data = client.post('/generate_pdf_now').get_json()
     assert data['extern'] is False and 'nicht erreichbar' in data['extern_error']
     # SSD da
-    monkeypatch.setattr(app_module, 'BACKUP_DIR', str(tmp_path))
+    monkeypatch.setattr(core, 'BACKUP_DIR', str(tmp_path))
     data = client.post('/generate_pdf_now').get_json()
     assert data['extern'] is True and (tmp_path / data['filename']).exists()
     aufraeumen(data)
@@ -1064,7 +1065,7 @@ def test_notfall_leer(client):
 
 def test_login_ohne_passwort_hash_im_kioskbetrieb(client, monkeypatch):
     # Am Kiosk (kein Debug/Test) gilt das Entwicklerpasswort "test" nicht.
-    monkeypatch.setattr(app_module, 'ADMIN_PASSWORD_HASH', None)
+    monkeypatch.setattr(core, 'ADMIN_PASSWORD_HASH', None)
     monkeypatch.setitem(app_module.app.config, 'TESTING', False)
     monkeypatch.setattr(app_module.app, 'debug', False)
     resp = client.post('/login', data={'password': 'test'})
@@ -1079,7 +1080,7 @@ def test_backup_ruecksicherung(client, tmp_path, monkeypatch, clean_backups):
     import backup_pruefen
     create_schein(client, '4711', ort='Block 3')
     create_schein(client, '4712', ort='Kesselhaus')
-    monkeypatch.setattr(app_module, 'BACKUP_DIR', None)
+    monkeypatch.setattr(core, 'BACKUP_DIR', None)
     with app_module.app.app_context():
         backup = app_module.backup_database()['local']
         live = app_module.get_db_path()
@@ -1180,7 +1181,7 @@ def test_alte_datenbank_wird_auf_autoincrement_umgebaut(tmp_path, monkeypatch):
     con.commit(); con.close()
 
     with app_module.app.app_context():
-        monkeypatch.setattr(app_module, 'get_db_path', lambda: str(db_file))
+        monkeypatch.setattr(migrationen, 'get_db_path', lambda: str(db_file))
         app_module.autoincrement_nachruesten()
 
     con = sqlite3.connect(db_file)
@@ -1226,7 +1227,7 @@ def test_status_doppelt_gesendet_setzt_zeit_nicht_neu(client):
 def test_abgebrochene_ssd_kopie_hinterlaesst_kein_gueltiges_backup(client, tmp_path, monkeypatch, clean_backups):
     ssd = tmp_path / 'ssd'
     ssd.mkdir()
-    monkeypatch.setattr(app_module, 'BACKUP_DIR', str(ssd))
+    monkeypatch.setattr(core, 'BACKUP_DIR', str(ssd))
     create_schein(client, '4711')
 
     echt = app_module.shutil.copyfile
@@ -1292,7 +1293,7 @@ def test_pdf_kopie_wartet_auf_laufendes_backup(client, tmp_path, monkeypatch):
     import threading
     ssd = tmp_path / 'ssd'
     ssd.mkdir()
-    monkeypatch.setattr(app_module, 'BACKUP_DIR', str(ssd))
+    monkeypatch.setattr(core, 'BACKUP_DIR', str(ssd))
     pdf = tmp_path / 'uebersicht_2026-12-15.pdf'
     pdf.write_bytes(b'%PDF-1.4 test')
     ergebnis = {}
