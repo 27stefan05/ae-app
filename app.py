@@ -538,12 +538,10 @@ def edit(id):
             if 'eingezogen_form' in data:
                 soll_eingezogen = bool(data.get('eingezogen'))
                 if soll_eingezogen and schein.status != 'eingezogen':
-                    schein.status = 'eingezogen'
-                    schein.rueckgabedatum = datetime.now(timezone.utc)
+                    status_setzen(schein, 'eingezogen')
                     wechsel = 'eingezogen'
                 elif not soll_eingezogen and schein.status == 'eingezogen':
-                    schein.status = 'zurueckgegeben'
-                    schein.rueckgabedatum = datetime.now(timezone.utc)
+                    status_setzen(schein, 'zurueckgegeben')
                     wechsel = 'zurueck'
 
         try:
@@ -562,17 +560,13 @@ def edit(id):
                            vorgang_options=get_vorgang_options(max_vorgaenge),
                            **edit_draft(schein, request.args))
 
-@app.route('/status/<int:id>', methods=['PUT'])
-def change_status(id):
-    schein = Arbeitsschein.query.get_or_404(id)
-    data = request.get_json(silent=True) or {}
-    status = data.get('status')
-    if status not in STATUS_VALUES:
-        return jsonify({'error': 'Ungültiger Status'}), 400
+def status_setzen(schein, status):
+    """Setzt den Status und die Zeiten dazu, für alle Wege (Statusknöpfe,
+    Haken "eingezogen" beim Bearbeiten). Gibt False zurück, wenn sich nichts
+    geändert hat (z. B. doppelt gesendet), dann bleiben die Zeiten stehen."""
     vorher = schein.status
     if status == vorher:
-        # Doppelt gesendet (z. B. zweimal getippt): Zeiten nicht neu setzen.
-        return jsonify({'message': 'Status unverändert'})
+        return False
     schein.status = status
     jetzt = datetime.now(timezone.utc)
     if status in INAKTIV:
@@ -587,13 +581,27 @@ def change_status(id):
         schein.rueckgabedatum = None
         if vorher in INAKTIV or not schein.in_arbeit_seit:
             schein.in_arbeit_seit = jetzt
+    return True
+
+
+@app.route('/status/<int:id>', methods=['PUT'])
+def change_status(id):
+    schein = Arbeitsschein.query.get_or_404(id)
+    data = request.get_json(silent=True) or {}
+    status = data.get('status')
+    if status not in STATUS_VALUES:
+        return jsonify({'error': 'Ungültiger Status'}), 400
+    if not status_setzen(schein, status):
+        # Doppelt gesendet (z. B. zweimal getippt): Zeiten nicht neu setzen.
+        return jsonify({'message': 'Status unverändert'})
     db.session.commit()
     return jsonify({'message': 'Status geändert'})
 
 # Gelöschte Scheine kommen in den Papierkorb (Tabelle papierkorb) und bleiben
 # dort PAPIERKORB_TAGE lang, wiederherstellbar über die Einstellungen.
 # "Rückgängig" direkt nach dem Löschen nutzt denselben Eintrag über einen
-# Zufallsschlüssel (nicht die ID: SQLite vergibt IDs gelöschter Zeilen neu).
+# Zufallsschlüssel (nicht die ID: ältere Datenbanken vergaben IDs gelöschter
+# Zeilen neu, und der Schlüssel ist nicht erratbar).
 # Die Oberfläche bietet Rückgängig 10 Sekunden an, der Server etwas länger.
 UNDO_SECONDS = 60
 PAPIERKORB_TAGE = 30
@@ -1194,9 +1202,10 @@ def copy_pdf_to_backup_dir(filepath):
         app.logger.warning('PDF nicht auf SSD kopiert: %s nicht erreichbar', BACKUP_DIR)
         return {'extern': False, 'extern_error': 'Backup-SSD nicht erreichbar'}
     try:
-        alte_tmp_entfernen(BACKUP_DIR)
-        auf_ssd_kopieren(filepath, os.path.join(BACKUP_DIR, os.path.basename(filepath)))
-        cleanup_old_pdfs(BACKUP_DIR)
+        with sicherung_lock:
+            alte_tmp_entfernen(BACKUP_DIR)
+            auf_ssd_kopieren(filepath, os.path.join(BACKUP_DIR, os.path.basename(filepath)))
+            cleanup_old_pdfs(BACKUP_DIR)
     except OSError as e:
         app.logger.exception('PDF konnte nicht auf die SSD kopiert werden')
         return {'extern': False, 'extern_error': str(e)}
@@ -1264,15 +1273,29 @@ def auf_ssd_kopieren(quelle, ziel):
         raise
 
 
+# Backup und PDF-Kopie schreiben in dieselben Ordner. Das Schloss sorgt dafür,
+# dass immer nur einer kopiert oder aufräumt (z. B. PDF-Knopf während des
+# nächtlichen Backups), sonst könnte das Aufräumen eine laufende Kopie löschen.
+sicherung_lock = threading.Lock()
+TMP_MAX_ALTER_SEKUNDEN = 3600
+
+
 def alte_tmp_entfernen(ordner):
-    """Reste abgebrochener Kopien (*.tmp) wegräumen."""
+    """Reste abgebrochener Kopien (*.tmp) wegräumen, nur solche, die älter
+    als eine Stunde sind: eine gerade laufende Kopie bleibt in jedem Fall stehen."""
     try:
         namen = os.listdir(ordner)
     except OSError:
         return
+    grenze = datetime.now().timestamp() - TMP_MAX_ALTER_SEKUNDEN
     for name in namen:
         if name.endswith('.tmp') and (name.startswith('scheine_') or name.startswith('uebersicht_')):
-            _tmp_entfernen(os.path.join(ordner, name))
+            pfad = os.path.join(ordner, name)
+            try:
+                if os.path.getmtime(pfad) < grenze:
+                    _tmp_entfernen(pfad)
+            except OSError:
+                pass
 
 
 def cleanup_old_backups(directory):
@@ -1418,6 +1441,12 @@ def backup_if_overdue():
             backup_database()
 
 def backup_database():
+    # Nie zwei Backups oder Backup und PDF-Kopie gleichzeitig (Knopf und Nachtlauf).
+    with sicherung_lock:
+        return _backup_database()
+
+
+def _backup_database():
     db_path = get_db_path()
     if not db_path or not os.path.exists(db_path):
         return {'local': None, 'external': False, 'external_error': None}

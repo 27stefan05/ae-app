@@ -1254,3 +1254,52 @@ def test_abgebrochene_ssd_kopie_hinterlaesst_kein_gueltiges_backup(client, tmp_p
     dateien = [p.name for p in ssd.iterdir()]
     assert len(dateien) == 1 and dateien[0].endswith('.db')
     assert app_module.datenbank_ok(str(ssd / dateien[0]))
+
+
+# ---- Nachprüfung des externen Reviews ----
+
+def test_einziehen_beim_bearbeiten_behaelt_unterbrechungszeit(client):
+    create_schein(client, '4711', ort='Block 3')
+    with app_module.app.app_context():
+        s = app_module.Arbeitsschein.query.filter_by(ae_nummer='4711').first()
+        sid = s.id
+    client.put(f'/status/{sid}', json={'status': 'zurueckgegeben'})
+    with app_module.app.app_context():
+        unterbrochen = app_module.db.session.get(app_module.Arbeitsschein, sid).rueckgabedatum
+    import time; time.sleep(0.05)
+    resp = client.post(f'/edit/{sid}', data={'ae_nummer': '4711', 'vorgang': '10', 'personen': '1',
+                                             'ort': 'Block 3', 'eingezogen_form': '1', 'eingezogen': '1'})
+    assert resp.status_code == 302
+    with app_module.app.app_context():
+        s = app_module.db.session.get(app_module.Arbeitsschein, sid)
+        assert s.status == 'eingezogen'
+        assert s.rueckgabedatum == unterbrochen
+
+
+def test_aufraeumen_loescht_keine_laufende_kopie(tmp_path):
+    laufend = tmp_path / 'scheine_2026-12-15_030000.db.tmp'
+    laufend.write_bytes(b'x')
+    alt = tmp_path / 'uebersicht_2026-12-01.pdf.tmp'
+    alt.write_bytes(b'x')
+    vor_zwei_stunden = app_module.datetime.now().timestamp() - 7200
+    os.utime(alt, (vor_zwei_stunden, vor_zwei_stunden))
+    app_module.alte_tmp_entfernen(str(tmp_path))
+    assert laufend.exists()
+    assert not alt.exists()
+
+
+def test_pdf_kopie_wartet_auf_laufendes_backup(client, tmp_path, monkeypatch):
+    import threading
+    ssd = tmp_path / 'ssd'
+    ssd.mkdir()
+    monkeypatch.setattr(app_module, 'BACKUP_DIR', str(ssd))
+    pdf = tmp_path / 'uebersicht_2026-12-15.pdf'
+    pdf.write_bytes(b'%PDF-1.4 test')
+    ergebnis = {}
+    with app_module.sicherung_lock:          # Backup läuft gerade
+        t = threading.Thread(target=lambda: ergebnis.update(app_module.copy_pdf_to_backup_dir(str(pdf))))
+        t.start()
+        t.join(0.3)
+        assert t.is_alive()                  # PDF-Kopie wartet
+    t.join(5)
+    assert ergebnis['extern'] is True
