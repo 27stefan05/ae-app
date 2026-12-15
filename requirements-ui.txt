@@ -1,0 +1,4 @@
+# Für die Oberflächentests (tests/ui). Nicht am Kiosk nötig.
+# Danach einmal: python -m playwright install chromium
+-r requirements-dev.txt
+playwright==1.63.0
