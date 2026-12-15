@@ -125,7 +125,7 @@ def update_ort(id):
     guard = require_login()
     if guard:
         return guard
-    ort = Ort.query.get_or_404(id)
+    ort = db.get_or_404(Ort, id)
     name = (request.get_json(silent=True) or {}).get('name', '').strip()
     if not name:
         return jsonify({'error': 'Name darf nicht leer sein'}), 400
@@ -142,7 +142,7 @@ def delete_ort(id):
     guard = require_login()
     if guard:
         return guard
-    ort = Ort.query.get_or_404(id)
+    ort = db.get_or_404(Ort, id)
     db.session.delete(ort)
     db.session.commit()
     return jsonify({'message': 'Ort gelöscht'})
@@ -170,7 +170,7 @@ def update_firma(id):
     guard = require_login()
     if guard:
         return guard
-    firma = Firma.query.get_or_404(id)
+    firma = db.get_or_404(Firma, id)
     name = (request.get_json(silent=True) or {}).get('name', '').strip()
     if not name:
         return jsonify({'error': 'Name darf nicht leer sein'}), 400
@@ -187,7 +187,7 @@ def delete_firma(id):
     guard = require_login()
     if guard:
         return guard
-    firma = Firma.query.get_or_404(id)
+    firma = db.get_or_404(Firma, id)
     db.session.delete(firma)
     db.session.commit()
     return jsonify({'message': 'Firma gelöscht'})
